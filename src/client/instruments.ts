@@ -267,6 +267,7 @@ export function resolveSynthPatch(instrumentId: string, custom?: SynthPatch): Sy
 
 const registry = new Map<string, Instrument>()
 const noiseBuffers = new WeakMap<AudioContext, AudioBuffer>()
+const metallicBuffers = new WeakMap<AudioContext, AudioBuffer>()
 const activeOpenHats = new WeakMap<AudioContext, { gain: GainNode; startAt: number; stopAt: number }>()
 const driveCurves = new Map<number, Float32Array<ArrayBuffer>>()
 
@@ -614,6 +615,28 @@ function noiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer
 }
 
+function metallicBuffer(ctx: AudioContext): AudioBuffer {
+  const cached = metallicBuffers.get(ctx)
+  if (cached !== undefined) return cached
+  const rate = ctx.sampleRate || 44100
+  const length = Math.max(1, Math.floor(rate * 0.5))
+  const buffer = ctx.createBuffer(1, length, rate)
+  const channel = buffer.getChannelData(0)
+  const freqs = [304, 417, 543, 681, 837, 1022]
+  const twoPiOverSr = (2 * Math.PI) / rate
+  for (let index = 0; index < length; index += 1) {
+    let sum = 0
+    for (let k = 0; k < freqs.length; k += 1) {
+      sum += Math.sin(index * freqs[k]! * twoPiOverSr) >= 0 ? 1 : -1
+    }
+    const metal = sum / freqs.length
+    const air = (Math.random() * 2 - 1) * 0.45
+    channel[index] = metal * 0.72 + air * 0.38
+  }
+  metallicBuffers.set(ctx, buffer)
+  return buffer
+}
+
 function noiseHit(
   ctx: AudioContext,
   out: AudioNode,
@@ -622,9 +645,10 @@ function noiseHit(
   decay: number,
   highpass: number | null,
   onGain?: (gain: GainNode) => void,
+  metallic = false,
 ): ScheduledNote {
   const source = ctx.createBufferSource()
-  source.buffer = noiseBuffer(ctx)
+  source.buffer = metallic ? metallicBuffer(ctx) : noiseBuffer(ctx)
   const gain = ctx.createGain()
   const peak = amplitude(velocity)
   gain.gain.setValueAtTime(peak, time)
@@ -809,12 +833,12 @@ function playDrum(
       return RING_OUT
     case 'hat':
       chokeOpenHat(ctx, time)
-      return noiseHit(ctx, out, time, velocity * kit.hat.level, kit.hat.decay, kit.hat.highpass)
+      return noiseHit(ctx, out, time, velocity * kit.hat.level, kit.hat.decay, kit.hat.highpass, undefined, kit.id !== 'chip')
     case 'openHat':
       chokeOpenHat(ctx, time)
       return noiseHit(ctx, out, time, velocity * kit.openHat.level, kit.openHat.decay, kit.openHat.highpass, (gain) => {
         activeOpenHats.set(ctx, { gain, startAt: time, stopAt: time + kit.openHat.decay })
-      })
+      }, kit.id !== 'chip')
     case 'cymbal':
       tone(ctx, out, time, 84, velocity * 0.5, {
         type: 'square',
@@ -825,7 +849,7 @@ function playDrum(
         release: 0.15,
         filterHz: Math.min(16000, kit.cymbal.highpass + 3300),
       }).stop(time + kit.cymbal.decay * 0.4)
-      return noiseHit(ctx, out, time, velocity * kit.cymbal.level, kit.cymbal.decay, kit.cymbal.highpass)
+      return noiseHit(ctx, out, time, velocity * kit.cymbal.level, kit.cymbal.decay, kit.cymbal.highpass, undefined, kit.id !== 'chip')
     default: {
       const unexpected: never = piece
       throw new Error(`unexpected drum ${String(unexpected)}`)

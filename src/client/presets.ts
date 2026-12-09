@@ -120,6 +120,22 @@ const EXTRA_SYNTH_PRESETS: readonly SynthPresetItem[] = [
   { id: 'keys-tremolo', instrumentId: 'keys', label: '震音电钢', description: '音量快速颤动的电钢，老式音箱的味道',
     patch: { ...patch('triangle', 4, 0.15, 2200, 1, 0.3, 0.004, 0.6, 0.4, 0.4, 0.1, 0),
       reverbMix: 0.15, lfoTarget: 'amp', lfoRate: 5.2, lfoDepth: 0.55 } },
+  // Inspired by hardware modular patching (pulse bass, cathedral pad, industrial acid, space drift, dub chord)
+  { id: 'bass-meridian', instrumentId: 'bass', label: '脉冲子午线', description: '锯齿波加厚重 Sub 与脉冲滤波扫频，适合驱动型低音序列',
+    patch: { ...patch('sawtooth', 4, 0.64, 860, 5.8, 0.72, 0.008, 0.21, 0.24, 0.16, 0.36, 0.36),
+      reverbMix: 0.2, lfoTarget: 'filter', lfoRate: 1.45, lfoDepth: 0.35 } },
+  { id: 'pad-cathedral', instrumentId: 'pad', label: '玻璃大教堂', description: '通透三角波配慢速滤波扫动与长尾教堂混响',
+    patch: { ...patch('triangle', 7, 0.24, 2600, 2.4, 0.45, 0.042, 0.72, 0.36, 0.92, 0.48, 0.12),
+      reverbMix: 0.52, lfoTarget: 'filter', lfoRate: 0.26, lfoDepth: 0.32 } },
+  { id: 'acid-foundry', instrumentId: 'acid', label: '工业 303', description: '高 Sub 方波配极致共鸣与重度过载，更具工业颗粒感',
+    patch: { ...patch('square', 0, 0.74, 410, 14.5, 0.92, 0.005, 0.15, 0.1, 0.09, 0.32, 0.7),
+      reverbMix: 0.15 } },
+  { id: 'pad-solaris', instrumentId: 'pad', label: '索拉里斯漂流', description: '慢起音失谐锯齿与深沉低通呼吸，适合电影配乐铺底',
+    patch: { ...patch('sawtooth', 11, 0.56, 1100, 4.2, 0.56, 0.085, 0.82, 0.46, 1.1, 0.46, 0.28),
+      reverbMix: 0.48, lfoTarget: 'filter', lfoRate: 0.21, lfoDepth: 0.45 } },
+  { id: 'keys-dub', instrumentId: 'keys', label: '地下 Dub', description: '暗沉高共振短促方波，配合大延迟适合 Dub Techno 和弦刺音',
+    patch: { ...patch('square', 5, 0.86, 520, 8.4, 0.78, 0.006, 0.17, 0.14, 0.22, 0.58, 0.54),
+      reverbMix: 0.42 } },
 ]
 
 /** The patch of a preset by id. */
@@ -306,7 +322,7 @@ function sortNotes(notes: Note[]): Note[] {
     .sort((a, b) => a.startBeat - b.startBeat || a.pitch - b.pitch)
 }
 
-export type DrumPatternId = 'synthwave' | 'fourOnFloor' | 'lofi' | 'breakbeat' | 'disco'
+export type DrumPatternId = 'synthwave' | 'fourOnFloor' | 'lofi' | 'breakbeat' | 'disco' | 'dub'
 
 export const DRUM_PATTERN_LIST: ReadonlyArray<{ id: DrumPatternId; label: string }> = [
   { id: 'synthwave', label: '霓虹复古拍' },
@@ -314,6 +330,7 @@ export const DRUM_PATTERN_LIST: ReadonlyArray<{ id: DrumPatternId; label: string
   { id: 'lofi', label: 'Lo-Fi 律动' },
   { id: 'breakbeat', label: 'Amen 碎拍' },
   { id: 'disco', label: '放克迪斯科' },
+  { id: 'dub', label: 'Dub Techno 脉动' },
 ]
 
 export function generateDrumPattern(patternId: DrumPatternId, bars = 4): Note[] {
@@ -375,6 +392,20 @@ export function generateDrumPattern(patternId: DrumPatternId, bars = 4): Note[] 
       }
       notes.push(n(DRUM_SNARE, b + 1, 0.25, 106), n(DRUM_CLAP, b + 1, 0.25, 98))
       notes.push(n(DRUM_SNARE, b + 3, 0.25, 110), n(DRUM_CLAP, b + 3, 0.25, 102))
+    } else if (patternId === 'dub') {
+      notes.push(n(DRUM_KICK, b + 0, 0.25, 116), n(DRUM_KICK, b + 2, 0.25, 108))
+      if (bar % 2 === 0) {
+        notes.push(n(DRUM_KICK, b + 3.5, 0.25, 76))
+      } else {
+        notes.push(n(DRUM_KICK, b + 2.5, 0.25, 72))
+      }
+      notes.push(n(DRUM_SNARE, b + 1, 0.25, 88), n(DRUM_SNARE, b + 1.75, 0.25, 52), n(DRUM_SNARE, b + 3, 0.25, 108))
+      notes.push(n(DRUM_RIM, b + (bar % 2 === 0 ? 2.5 : 3.5), 0.25, 72))
+      for (const beat of [0, 0.5, 2, 2.5]) {
+        notes.push(n(DRUM_HAT, b + beat, 0.25, beat % 2 === 0 ? 74 : 64))
+      }
+      notes.push(n(DRUM_HAT, b + 1.75, 0.25, 54), n(DRUM_HAT, b + 3.75, 0.25, 58))
+      notes.push(n(DRUM_OPEN_HAT, b + 1.5, 0.25, 92), n(DRUM_OPEN_HAT, b + 3.5, 0.25, 96))
     }
   }
   return sortNotes(notes)

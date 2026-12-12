@@ -370,8 +370,8 @@ export function Editor(): JSX.Element {
         </div>
       ) : null}
 
-      <div className="dsyn-body">
-        <aside aria-label={t('editor.tracksAria')} className="dsyn-tracks">
+      <VisualWorkspace state={state} track={selected}>
+        <div className="dsyn-track-list">
           {project.tracks.map((track) => {
             const active = track.id === selected.id
             const dimmed = !isTrackAudible(track, project.tracks)
@@ -487,20 +487,18 @@ export function Editor(): JSX.Element {
               </div>
             )
           })}
-          <button
-            type="button"
-            className="dsyn-btn is-quiet dsyn-add"
-            disabled={project.tracks.length >= MAX_TRACKS}
-            title={project.tracks.length >= MAX_TRACKS ? t('editor.maxTracksTitle', { max: MAX_TRACKS }) : undefined}
-            onClick={() => { store.addTrack() }}
-          >
-            <Icon name="plus" />
-            {t('editor.addTrack')}
-          </button>
-        </aside>
-
-        <VisualWorkspace state={state} track={selected} />
-      </div>
+        </div>
+        <button
+          type="button"
+          className="dsyn-btn is-quiet dsyn-add"
+          disabled={project.tracks.length >= MAX_TRACKS}
+          title={project.tracks.length >= MAX_TRACKS ? t('editor.maxTracksTitle', { max: MAX_TRACKS }) : undefined}
+          onClick={() => { store.addTrack() }}
+        >
+          <Icon name="plus" />
+          {t('editor.addTrack')}
+        </button>
+      </VisualWorkspace>
 
       {state.lastDeleted !== null ? (
         <DeletedToast

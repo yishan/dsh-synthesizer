@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { STEP_BEATS, type Track } from '../model.ts'
 import { Artwork } from './Artwork.tsx'
 import { getEngine } from './engine.ts'
@@ -8,18 +8,23 @@ import { getProjectStore, type SessionState } from './project-store.ts'
 import { PianoRoll } from './PianoRoll.tsx'
 import { Transport } from './Transport.tsx'
 import { visualScore, type VisualMode } from './visual-score.ts'
-import { createScene } from './visual-scene.ts'
+import { createScene, RULER_HEIGHT } from './visual-scene.ts'
 
 type View = 'edit' | VisualMode | 'artwork'
-const views: View[] = ['edit', 'orbit', 'arrangement', 'landscape', 'artwork']
+const views: View[] = ['edit', 'arrangement', 'orbit', 'landscape', 'artwork']
 
-export function VisualWorkspace({ state, track }: { state: SessionState; track: Track }): JSX.Element {
+export function VisualWorkspace({ state, track, children }: {
+  state: SessionState
+  track: Track
+  children: ReactNode
+}): JSX.Element {
   const [view, setView] = useState<View>('edit')
   const root = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [native, setNative] = useState(false)
   const [fallback, setFallback] = useState(false)
   const expanded = native || fallback
+  const aligned = !expanded && (view === 'arrangement' || view === 'landscape')
   useEffect(() => {
     if (fallback) dialog.current?.showModal()
   }, [fallback])
@@ -58,10 +63,18 @@ export function VisualWorkspace({ state, track }: { state: SessionState; track: 
           </button>
         )}
       </div>
-      <PianoRoll track={track} bars={state.project.bars} visible={view === 'edit'} />
-      {view === 'edit' ? null : view === 'artwork' ? <Artwork project={state.project} /> : (
-        <LiveScore mode={view} state={state} edit={() => setView('edit')} />
-      )}
+      <div
+        className={aligned ? 'dsyn-body is-timeline' : 'dsyn-body'}
+        style={{ '--track-count': state.project.tracks.length, '--ruler-height': `${RULER_HEIGHT}px` } as CSSProperties}
+      >
+        {!expanded && view !== 'artwork' && (
+          <aside aria-label={t('editor.tracksAria')} className="dsyn-tracks">{children}</aside>
+        )}
+        <PianoRoll track={track} bars={state.project.bars} visible={view === 'edit'} />
+        {view === 'edit' ? null : view === 'artwork' ? <Artwork project={state.project} /> : (
+          <LiveScore mode={view} state={state} aligned={aligned} edit={() => setView('edit')} />
+        )}
+      </div>
     </div>
   )
   return fallback ? (
@@ -71,7 +84,12 @@ export function VisualWorkspace({ state, track }: { state: SessionState; track: 
   ) : workspace
 }
 
-function LiveScore({ mode, state, edit }: { mode: VisualMode; state: SessionState; edit: () => void }) {
+function LiveScore({ mode, state, aligned, edit }: {
+  mode: VisualMode
+  state: SessionState
+  aligned: boolean
+  edit: () => void
+}) {
   const locale = useLocale()
   const canvas = useRef<HTMLCanvasElement>(null)
   const slider = useRef<HTMLInputElement>(null)
@@ -101,7 +119,7 @@ function LiveScore({ mode, state, edit }: { mode: VisualMode; state: SessionStat
       node.width = Math.round(node.clientWidth * ratio)
       node.height = Math.round(node.clientHeight * ratio)
       g.setTransform(ratio, 0, 0, ratio, 0, 0)
-      scene.current = createScene(g, score, mode, selectedTrackId)
+      scene.current = createScene(g, score, mode, selectedTrackId, aligned)
       paint()
     }
     const animate = (now: number) => {
@@ -133,7 +151,7 @@ function LiveScore({ mode, state, edit }: { mode: VisualMode; state: SessionStat
       cancelAnimationFrame(frame)
       scene.current = undefined
     }
-  }, [score, mode, selectedTrackId, playing, muted, engine, locale])
+  }, [score, mode, selectedTrackId, playing, muted, engine, locale, aligned])
 
   const onClick = (event: MouseEvent<HTMLCanvasElement>) => {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -148,9 +166,11 @@ function LiveScore({ mode, state, edit }: { mode: VisualMode; state: SessionStat
   return (
     <div className="dsyn-visual">
       <canvas ref={canvas} role="img" aria-label={t(`view.${mode}`) + ' · ' + hint} onClick={onClick} />
-      <input ref={slider} type="range" min={0} max={score.beats - STEP_BEATS} step={STEP_BEATS}
-        defaultValue={0} aria-label={t('transport.positionAria')} onChange={event => engine.seekBeat(event.target.valueAsNumber)} />
-      <div className="dsyn-view-hint">{hint}</div>
+      <div className="dsyn-visual-footer">
+        <input ref={slider} type="range" min={0} max={score.beats - STEP_BEATS} step={STEP_BEATS}
+          defaultValue={0} aria-label={t('transport.positionAria')} onChange={event => engine.seekBeat(event.target.valueAsNumber)} />
+        <div className="dsyn-view-hint">{hint}</div>
+      </div>
     </div>
   )
 }

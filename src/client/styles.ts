@@ -53,6 +53,7 @@ const CSS = `
 .dsyn-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dsyn-sep { width: 1px; height: 16px; background: var(--s-line); margin: 0 4px; }
 .dsyn-body { flex: 1; min-height: 0; display: flex; }
+.dsyn-track-list { display: contents; }
 .dsyn-tracks {
   flex: 0 0 216px; display: flex; flex-direction: column; gap: 2px;
   padding: 8px; overflow-y: auto; border-right: 1px solid var(--s-line);
@@ -67,7 +68,7 @@ const CSS = `
 .dsyn-screen[open] { display: flex; }
 .dsyn-workspace:fullscreen, .dsyn-screen .dsyn-workspace { padding: 12px; }
 .dsyn-views, .dsyn-view-tabs { display: flex; align-items: center; gap: 3px; }
-.dsyn-views { padding: 5px 8px; border-bottom: 1px solid var(--s-line); justify-content: space-between; }
+.dsyn-views { padding: 5px 9px; border-bottom: 1px solid var(--s-line); justify-content: space-between; }
 .dsyn-workspace:fullscreen .dsyn-views, .dsyn-screen .dsyn-views { flex-wrap: wrap; }
 .dsyn-view-tabs { overflow-x: auto; min-width: 0; padding: 3px; }
 .dsyn-view-tabs .dsyn-btn { flex: none; padding: 0 10px; }
@@ -304,6 +305,42 @@ const CSS = `
 .dsyn-track .dsyn-btn.is-quiet { opacity: 0; }
 .dsyn-track:hover .dsyn-btn.is-quiet, .dsyn-track .dsyn-btn.is-quiet:focus-visible { opacity: 1; }
 .dsyn-add { margin-top: 6px; justify-content: flex-start; color: var(--s-fg2); }
+
+/* One scroll container keeps the editable controls and score lanes together.
+   The canvas and track list share the ruler inset, row count and footer boundary. */
+.dsyn-body.is-timeline {
+  --lane-min: 72px;
+  display: grid; grid-template-columns: 216px minmax(0, 1fr);
+  grid-template-rows: minmax(calc(var(--ruler-height) + var(--track-count) * var(--lane-min)), 1fr) auto;
+  overflow: auto;
+}
+.is-timeline .dsyn-tracks, .is-timeline .dsyn-visual {
+  display: grid; grid-row: 1 / -1; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr);
+  padding: 0; gap: 0; min-width: 0; overflow: visible;
+}
+.is-timeline .dsyn-tracks { border: 0; border-right: 1px solid var(--s-line); }
+.is-timeline .dsyn-track-list {
+  display: grid; grid-template-rows: repeat(var(--track-count), minmax(0, 1fr));
+  padding-top: var(--ruler-height); min-height: 0;
+}
+.is-timeline .dsyn-track {
+  justify-content: center; min-width: 0; border-radius: 0; box-shadow: inset 0 1px var(--s-line);
+  padding: 6px 14px 6px 20px;
+}
+.is-timeline .dsyn-track::before { left: 12px; }
+.is-timeline .dsyn-track.is-selected { background: color-mix(in srgb, var(--s-track) 10%, transparent); }
+.is-timeline .dsyn-add { margin: 8px; align-self: start; }
+.is-timeline canvas { height: 100%; }
+.is-timeline .dsyn-visual-footer { padding: 0 12px 10px; border-top: 1px solid var(--s-line); }
+@container synth (max-width: 560px) {
+  .dsyn-body.is-timeline { --lane-min: 98px; grid-template-columns: clamp(132px, 38cqw, 168px) minmax(0, 1fr); }
+  .is-timeline .dsyn-track { padding: 4px 6px 4px 10px; }
+  .is-timeline .dsyn-track::before { left: 3px; }
+  .is-timeline .dsyn-track-row { flex-wrap: wrap; gap: 2px; }
+  .is-timeline .dsyn-track-inst { flex-basis: 100%; }
+  .is-timeline .dsyn-track-name { font-size: 12px; padding: 0; text-overflow: ellipsis; }
+  .is-timeline .dsyn-visual-footer { padding-inline: 6px; }
+}
 
 /* Grid */
 .dsyn-roll { flex: 1; min-height: 0; overflow: auto; position: relative; user-select: none; isolation: isolate; outline-offset: -2px; }

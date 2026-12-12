@@ -16,7 +16,7 @@ All edits support undo (`⌘Z / Ctrl+Z`).
 
 ## Visual views and artwork
 
-Switch between Edit, Orbit, Arrangement, Landscape and Artwork without interrupting playback. The expand button uses native full screen when available and falls back to the current window.
+Use the view bar above the tracks to switch between Edit, Arrangement, Orbit, Landscape and Artwork without interrupting playback. Arrangement and Landscape keep each lane aligned with its track controls as you scroll. The expand button uses native full screen when available and falls back to the current window.
 
 - **Orbit** follows track order from the outside in. Each turn spans up to four bars. Arc length follows duration and brightness follows velocity.
 - **Arrangement** shows the entire song. Melodic lanes scale to each track’s pitch range. Drum lanes follow the drum editor’s row order.

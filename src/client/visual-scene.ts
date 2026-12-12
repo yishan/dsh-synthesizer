@@ -2,6 +2,7 @@ import { BEATS_PER_BAR } from '../model.ts'
 import { trackColor } from './styles.ts'
 import { orbitWindow, seekPosition, type Score, type VisualMode } from './visual-score.ts'
 
+export const RULER_HEIGHT = 33
 const TAU = 2 * Math.PI
 type Ink = CanvasRenderingContext2D
 interface Scene {
@@ -115,19 +116,20 @@ export function ridgeSamples(track: Score['tracks'][number], beats: number, reso
 }
 
 /** Cache the score and contours at device resolution. Only the playback cursor moves. */
-function timeline(g: Ink, score: Score, width: number, height: number, fg: string, bg: string, selected: string, landscape: boolean): Scene {
+function timeline(g: Ink, score: Score, width: number, height: number, fg: string, bg: string, selected: string, landscape: boolean, aligned: boolean): Scene {
   const { tracks, beats } = score
   const layer = document.createElement('canvas')
   layer.width = g.canvas.width
   layer.height = g.canvas.height
   const base = layer.getContext('2d')!
   base.setTransform(g.getTransform())
-  const left = width < 480 ? 55 : 94
+  const left = aligned ? 0 : width < 480 ? 55 : 94
   const right = width - 12
   const depth = landscape ? (right - left) * 0.074 : 0
   const span = right - left - depth
-  const top = 33
-  const lane = (height - top - 12) / tracks.length
+  const top = RULER_HEIGHT
+  const bottom = aligned ? height : height - 12
+  const lane = (bottom - top) / tracks.length
   const resolution = Math.max(128, Math.min(768, Math.ceil(span)))
   const ridges = landscape ? tracks.map(track => ridgeSamples(track, beats, resolution)) : []
   function noteRect(i: number, note: Score['tracks'][number]['notes'][number]): [number, number, number, number] {
@@ -148,16 +150,18 @@ function timeline(g: Ink, score: Score, width: number, height: number, fg: strin
     const x = left + depth + b / beats * span
     if (b % (4 * barStep) === 0) label(base, String(1 + b / 4).padStart(2, '0'), x + 7, 15, 11, fg)
     base.globalAlpha = b % 4 ? 0.05 : 0.14
-    if (b % 4 === 0 || span / beats >= 12) line(base, x, top - 5, x, landscape ? top : height - 12, fg)
+    if (b % 4 === 0 || span / beats >= 12) line(base, x, top - 5, x, landscape ? top : bottom, fg)
     base.globalAlpha = 1
   }
   tracks.forEach((track, i) => {
     const color = trackColor(track.instrument)
     const y = top + lane * i
     const active = selected === track.id
-    base.globalAlpha = track.audible ? 1 : 0.38
-    label(base, track.name, left / 2, y + lane / 2, width < 480 ? 11 : 13, fg, left - 14)
-    if (active) line(base, 2, y + lane * 0.29, 2, y + lane * 0.71, color, 3)
+    if (!aligned) {
+      base.globalAlpha = track.audible ? 1 : 0.38
+      label(base, track.name, left / 2, y + lane / 2, width < 480 ? 11 : 13, fg, left - 14)
+      if (active) line(base, 2, y + lane * 0.29, 2, y + lane * 0.71, color, 3)
+    }
     if (landscape) {
       for (let row = 0; row <= rows; row++) {
         const z = row / rows
@@ -175,17 +179,19 @@ function timeline(g: Ink, score: Score, width: number, height: number, fg: strin
         base.stroke()
       }
     } else {
-      base.globalAlpha = 0.12
-      line(base, left, y, right, y, fg)
-      if (active) {
-        base.globalAlpha = 0.065
-        base.fillStyle = color
-        base.fillRect(left, y, span, lane)
-      }
       base.fillStyle = color
       for (const n of track.notes) {
         base.globalAlpha = track.audible ? 0.4 + 0.6 * n.strength : 0.18
         base.fillRect(...noteRect(i, n))
+      }
+    }
+    if (aligned || !landscape) {
+      base.globalAlpha = 0.12
+      line(base, left, y, aligned ? width : right, y, fg)
+      if (active) {
+        base.globalAlpha = aligned ? 0.1 : 0.065
+        base.fillStyle = color
+        base.fillRect(left, y, aligned ? width : span, lane)
       }
     }
   })
@@ -199,7 +205,7 @@ function timeline(g: Ink, score: Score, width: number, height: number, fg: strin
       g.drawImage(layer, 0, 0, width, height)
       const u = beat / beats
       const x = left + depth + u * span
-      line(g, x, top - 9, x, landscape ? top + 3 : height - 12, fg, 1.6)
+      line(g, x, top - 9, x, landscape ? top + 3 : bottom, fg, 1.6)
       tracks.forEach((track, i) => {
         if (!track.audible) return
         if (!landscape) {
@@ -233,12 +239,12 @@ function timeline(g: Ink, score: Score, width: number, height: number, fg: strin
   }
 }
 
-export function createScene(g: Ink, score: Score, mode: VisualMode, selected: string): Scene {
+export function createScene(g: Ink, score: Score, mode: VisualMode, selected: string, aligned: boolean): Scene {
   const { clientWidth: w, clientHeight: h } = g.canvas
   const style = getComputedStyle(g.canvas)
   const fg = style.color
   const bg = style.backgroundColor
   return mode === 'orbit'
     ? orbit(g, score, w, h, fg, selected)
-    : timeline(g, score, w, h, fg, bg, selected, mode === 'landscape')
+    : timeline(g, score, w, h, fg, bg, selected, mode === 'landscape', aligned)
 }

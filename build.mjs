@@ -3,7 +3,7 @@
  * Client half: classic script registered on window.__ModuleLoader__.
  */
 import { build } from 'esbuild'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 
 mkdirSync('lib', { recursive: true })
 
@@ -20,7 +20,9 @@ const PLATFORM_MODULES = [
   '@deepseek-ai/dsh-client-ui-dockkit',
 ]
 
-await build({
+const host = await build({
+  metafile: true,
+  write: false,
   entryPoints: ['src/index.ts'],
   outfile: 'lib/index.js',
   bundle: true,
@@ -31,6 +33,19 @@ await build({
   sourcemap: true,
   logLevel: 'info',
 })
+
+// Check the entire input graph, including dependencies removed by tree shaking.
+for (const [file, input] of Object.entries(host.metafile.inputs)) {
+  if (file.startsWith('src/client/') || /(^|\/)node_modules\/(react|react-dom)\//.test(file)) {
+    throw new Error(`Host must not bundle UI code: ${file}`)
+  }
+  for (const { path } of input.imports) {
+    if (/^(react|react-dom)(\/|$)/.test(path)) {
+      throw new Error(`Host must not import ${path} from ${file}`)
+    }
+  }
+}
+for (const file of host.outputFiles) writeFileSync(file.path, file.contents)
 
 await build({
   entryPoints: ['src/client/index.tsx'],

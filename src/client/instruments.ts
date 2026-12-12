@@ -19,6 +19,7 @@ import {
   type SynthPatch,
   type Track,
 } from '../model.ts'
+import { resolveSynthPatch } from '../shared/synth-patch.ts'
 import { t, type MessageKey } from './i18n.ts'
 
 export interface ScheduledNote {
@@ -148,127 +149,6 @@ export const DRUM_LABELS: Record<number, { name: string; short: string; piece: D
   [DRUM_SNARE]: { name: '军鼓 Snare', short: 'SD', piece: 'snare', color: '#f97316' },
   [DRUM_RIM]: { name: '边击 Rimshot', short: 'RM', piece: 'rim', color: '#8b5cf6' },
   [DRUM_KICK]: { name: '底鼓 Kick', short: 'BD', piece: 'kick', color: '#ef4444' },
-}
-
-export const DEFAULT_SYNTH_PATCHES: Record<string, SynthPatch> = {
-  lead: {
-    waveform: 'sawtooth',
-    detune: 14,
-    subMix: 0.22,
-    cutoff: 5200,
-    resonance: 2.2,
-    envMod: 0.45,
-    attack: 0.01,
-    decay: 0.22,
-    sustain: 0.6,
-    release: 0.14,
-    delayMix: 0.26,
-    drive: 0.18,
-  },
-  bass: {
-    waveform: 'square',
-    detune: 4,
-    subMix: 0.45,
-    cutoff: 480,
-    resonance: 3.4,
-    envMod: 0.52,
-    attack: 0.005,
-    decay: 0.18,
-    sustain: 0.42,
-    release: 0.07,
-    delayMix: 0,
-    drive: 0.24,
-  },
-  pad: {
-    waveform: 'sine',
-    detune: 16,
-    subMix: 0.18,
-    cutoff: 2100,
-    resonance: 1.3,
-    envMod: 0.22,
-    attack: 0.14,
-    decay: 0.45,
-    sustain: 0.78,
-    release: 0.42,
-    delayMix: 0.34,
-    drive: 0.04,
-  },
-  keys: {
-    waveform: 'triangle',
-    detune: 8,
-    subMix: 0.1,
-    cutoff: 2800,
-    resonance: 1.6,
-    envMod: 0.35,
-    attack: 0.006,
-    decay: 0.38,
-    sustain: 0.22,
-    release: 0.2,
-    delayMix: 0.2,
-    drive: 0.06,
-  },
-  acid: {
-    waveform: 'sawtooth',
-    detune: 0,
-    subMix: 0.15,
-    cutoff: 320,
-    resonance: 11.5,
-    envMod: 0.88,
-    attack: 0.004,
-    decay: 0.16,
-    sustain: 0.08,
-    release: 0.06,
-    delayMix: 0.18,
-    drive: 0.45,
-  },
-  pluck: {
-    waveform: 'sawtooth',
-    detune: 11,
-    subMix: 0,
-    cutoff: 880,
-    resonance: 4.0,
-    envMod: 0.78,
-    attack: 0.003,
-    decay: 0.15,
-    sustain: 0.05,
-    release: 0.18,
-    delayMix: 0.4,
-    drive: 0.1,
-  },
-  chip: {
-    waveform: 'square',
-    detune: 0,
-    subMix: 0,
-    cutoff: 9500,
-    resonance: 1.0,
-    envMod: 0.1,
-    attack: 0.002,
-    decay: 0.12,
-    sustain: 0.5,
-    release: 0.04,
-    delayMix: 0.12,
-    drive: 0.15,
-  },
-  bell: {
-    waveform: 'sine',
-    detune: 22,
-    subMix: 0,
-    cutoff: 6800,
-    resonance: 6.2,
-    envMod: 0.48,
-    attack: 0.004,
-    decay: 0.52,
-    sustain: 0.14,
-    release: 0.58,
-    delayMix: 0.45,
-    drive: 0.05,
-  },
-}
-
-export function resolveSynthPatch(instrumentId: string, custom?: SynthPatch): SynthPatch {
-  if (custom !== undefined) return custom
-  const id = canonicalInstrumentId(instrumentId)
-  return Object.hasOwn(DEFAULT_SYNTH_PATCHES, id) ? DEFAULT_SYNTH_PATCHES[id]! : DEFAULT_SYNTH_PATCHES.lead!
 }
 
 const registry = new Map<string, Instrument>()

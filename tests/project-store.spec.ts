@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../src/schema.ts'
 import { createDefaultProject, isTrackAudible } from '../src/model.ts'
 import { saveProject } from '../src/client/api.ts'
-import { DEFAULT_SYNTH_PATCHES } from '../src/client/instruments.ts'
+import { DEFAULT_SYNTH_PATCHES } from '../src/shared/synth-patch.ts'
 import {
   addDrumFill,
   addEuclideanDrumRhythm,

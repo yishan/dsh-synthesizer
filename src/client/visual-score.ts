@@ -1,6 +1,6 @@
 import { isPlayableTrack } from './instruments.ts'
 import { BEATS_PER_BAR, DRUM_PITCHES, STEP_BEATS, type Project } from '../model.ts'
-import { performedNotes } from './arpeggiator.ts'
+import { performedNotes } from '../shared/arpeggiator.ts'
 
 // PianoRoll lists drum pieces top to bottom. Our normalized height rises from the bottom.
 const drumHeights = new Map<number, number>(DRUM_PITCHES.map((pitch, i) => [pitch, 1 - i / (DRUM_PITCHES.length - 1)]))

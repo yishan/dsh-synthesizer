@@ -38,7 +38,8 @@ import {
   type SidechainStrength,
   type SynthSettings,
 } from './local-state.ts'
-import { DEFAULT_SYNTH_PATCHES, defaultTrackName, resolveSynthPatch } from './instruments.ts'
+import { DEFAULT_SYNTH_PATCHES, resolveSynthPatch } from '../shared/synth-patch.ts'
+import { defaultTrackName } from './instruments.ts'
 import { createStarterProject, generateRandomGrooveProject, SONG_PRESETS, type SynthPresetItem } from './presets.ts'
 
 export interface SessionState {

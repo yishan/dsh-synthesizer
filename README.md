@@ -81,7 +81,10 @@ Host fetch routes use exact `GET` and `POST` paths: `GET /api/dsh-synthesizer/pr
 npm run typecheck
 npm test
 npm run build
+npm run check:package
 ```
+
+Before publishing, the package check installs the npm archive in a temporary directory and loads the Host without React. Synth patches, arpeggiation and translation dictionaries live in `src/shared`. Browser language listeners and React hooks stay in the Client.
 
 ## License
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ARP, coerceProject, createDefaultProject, projectSchema, sanitizeProject, type Arpeggiator, type Track } from '../src/schema.ts'
 import { artworkSeed } from '../src/artwork.ts'
-import { performedNotes } from '../src/client/arpeggiator.ts'
+import { performedNotes } from '../src/shared/arpeggiator.ts'
 import { advanceScheduler, initialSchedulerState } from '../src/client/scheduler.ts'
 import { visualScore } from '../src/client/visual-score.ts'
 import { projectToMidi } from '../src/client/midi.ts'

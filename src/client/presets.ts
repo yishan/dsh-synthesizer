@@ -24,7 +24,7 @@ import {
   type SynthPatch,
 } from '../model.ts'
 import { t, type MessageKey } from './i18n.ts'
-import { DEFAULT_SYNTH_PATCHES } from './instruments.ts'
+import { DEFAULT_SYNTH_PATCHES } from '../shared/synth-patch.ts'
 
 export interface SynthPresetItem {
   id: string

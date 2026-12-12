@@ -3,12 +3,14 @@
  * state that is not part of the music (selected track, keyboard octave, ghost
  * notes). Storage may be missing or full; every call degrades to a no-op.
  */
+import type { Locale } from '../shared/i18n/translate.ts'
+
 const LAST_PROJECT_KEY = 'dsh-synthesizer:last-project'
 const VIEW_PREFIX = 'dsh-synthesizer:view:'
 const SETTINGS_KEY = 'dsh-synthesizer:settings'
 
 export type SidechainStrength = 'off' | 'normal' | 'strong'
-export type Locale = 'zh-CN' | 'en'
+export type { Locale }
 export type LocaleSetting = 'auto' | Locale
 
 export interface SynthSettings {

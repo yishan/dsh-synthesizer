@@ -1,7 +1,7 @@
 /** Lookahead scheduler. Timing uses the audio clock, not the timer that polls it. */
 import { getInstrument, type Instrument, type ScheduledNote, isPlayableTrack } from './instruments.ts'
 import type { MixGraph } from './mix.ts'
-import { performedNotes } from './arpeggiator.ts'
+import { performedNotes } from '../shared/arpeggiator.ts'
 import { DRUM_KICK, type Note, type Project, type SynthPatch } from '../model.ts'
 
 export interface SchedulerState {
@@ -41,7 +41,7 @@ export function initialSchedulerState(now: number, project: Project): SchedulerS
   return { origin: now, scheduledUntilBeat: 0, signature: schedulerSignature(project) }
 }
 
-export { swingOffset } from './arpeggiator.ts'
+export { swingOffset } from '../shared/arpeggiator.ts'
 
 function collect(
   project: Project,

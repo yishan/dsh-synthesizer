@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Engine } from '../src/client/engine.ts'
-import { DEFAULT_SYNTH_PATCHES, DRUM_KITS, drumPiece, getDrumKit, getInstrument, listInstruments } from '../src/client/instruments.ts'
+import { DEFAULT_SYNTH_PATCHES } from '../src/shared/synth-patch.ts'
+import { DRUM_KITS, drumPiece, getDrumKit, getInstrument, listInstruments } from '../src/client/instruments.ts'
 import { createMixGraph } from '../src/client/mix.ts'
 import { ProjectClient } from '../src/client/project-store.ts'
 import { SYNTH_PATCH_PRESETS, isPreset, presetsFor } from '../src/client/presets.ts'

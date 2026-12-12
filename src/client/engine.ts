@@ -3,8 +3,9 @@
  * the sidebar transport keeps the same AudioContext.
  */
 import { STEP_BEATS, type Note, type Project, type SynthPatch, type Track } from '../model.ts'
-import { arpTiming, arpTone, arpTones, performedNotes } from './arpeggiator.ts'
-import { hasInstrument, isPlayableTrack, resolveSynthPatch, type ScheduledNote } from './instruments.ts'
+import { arpTiming, arpTone, arpTones, performedNotes } from '../shared/arpeggiator.ts'
+import { resolveSynthPatch } from '../shared/synth-patch.ts'
+import { hasInstrument, isPlayableTrack, type ScheduledNote } from './instruments.ts'
 import { createMixGraph, type MixGraph } from './mix.ts'
 import { getProjectStore, type ProjectClient } from './project-store.ts'
 import {

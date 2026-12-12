@@ -81,7 +81,10 @@ Host Fetch 路由仅投递精确的 `GET` 与 `POST`：`GET /api/dsh-synthesizer
 npm run typecheck
 npm test
 npm run build
+npm run check:package
 ```
+
+发布前会在临时目录安装实际的 npm 归档，检查 Host 在没有 React 时能否加载。音色参数、琶音算法和双语词典位于 `src/shared`。浏览器语言监听和 React Hook 仅在 Client 中使用。
 
 ## 许可证
 

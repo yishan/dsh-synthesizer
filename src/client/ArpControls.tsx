@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { ARP_DIRECTIONS, ARP_OCTAVES, ARP_RATES, BEATS_PER_BAR, DEFAULT_ARP, type Track } from '../model.ts'
-import { performedNotes } from './arpeggiator.ts'
+import { performedNotes } from '../shared/arpeggiator.ts'
 import { getEngine } from './engine.ts'
 import { t } from './i18n.ts'
 import { ROOT_NOTES } from './presets.ts'

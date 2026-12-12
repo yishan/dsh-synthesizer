@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getEngine } from './engine.ts'
-import { t, useLocale } from './i18n.ts'
+import { t } from './i18n.ts'
+import { useLocale } from './use-locale.ts'
 import { Icon } from './icons.tsx'
 import { setSidebarWide } from './sidebar-state.ts'
 import { ensureStyles } from './styles.ts'

@@ -4,14 +4,13 @@ import { VERSION } from '../version.ts'
 import { auditionBase, auditionPitch } from './audition.ts'
 import { getEngine } from './engine.ts'
 import {
-  getLocaleSetting,
   resetLocaleCache,
   setLocaleSetting,
   t,
-  useLocale,
   type LocaleSetting,
   type MessageKey,
 } from './i18n.ts'
+import { useLocale, useLocaleSetting } from './use-locale.ts'
 import { Icon } from './icons.tsx'
 import { hasInstrument, instrumentLabel, isPlayableTrack, listInstruments } from './instruments.ts'
 import { connectMidiInput } from './midi-input.ts'
@@ -657,7 +656,7 @@ function SettingSwitchRow({
 function SettingsPanel({ state }: { state: ReturnType<typeof useProject> }): JSX.Element {
   useLocale()
   const store = getProjectStore()
-  const localeSetting = getLocaleSetting()
+  const localeSetting = useLocaleSetting()
   const volumePercent = Math.round(state.masterVolume * 100)
 
   return (

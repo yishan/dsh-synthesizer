@@ -4,7 +4,7 @@
  * channel 10; their pitches already follow the General MIDI drum map.
  */
 import { BEATS_PER_BAR, type Project } from '../model.ts'
-import { performedNotes } from './arpeggiator.ts'
+import { performedNotes } from '../shared/arpeggiator.ts'
 
 export const MIDI_PPQ = 480
 const DRUM_CHANNEL = 9

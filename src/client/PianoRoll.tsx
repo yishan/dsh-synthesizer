@@ -10,7 +10,8 @@ import {
 } from '../model.ts'
 import { auditionBase } from './audition.ts'
 import { getEngine } from './engine.ts'
-import { t, useLocale, type MessageKey } from './i18n.ts'
+import { t, type MessageKey } from './i18n.ts'
+import { useLocale } from './use-locale.ts'
 import { Icon } from './icons.tsx'
 import { drumPieceLabel } from './instruments.ts'
 import {

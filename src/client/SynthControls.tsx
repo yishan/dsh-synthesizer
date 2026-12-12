@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { DRUM_PITCHES, MELODIC_IDS, type SynthPatch, type SynthWaveform, type Track } from '../model.ts'
+import { resolveSynthPatch } from '../shared/synth-patch.ts'
 import { getEngine } from './engine.ts'
-import { t, useLocale, type MessageKey } from './i18n.ts'
+import { t, type MessageKey } from './i18n.ts'
+import { useLocale } from './use-locale.ts'
 import {
   DEFAULT_DRUM_KIT,
   DRUM_KITS,
@@ -10,7 +12,6 @@ import {
   drumKitLabel,
   drumPieceLabel,
   instrumentLabel,
-  resolveSynthPatch,
 } from './instruments.ts'
 import { isPreset, presetDescription, presetLabel, presetsFor } from './presets.ts'
 import { ArpControls, ArpSwitch } from './ArpControls.tsx'

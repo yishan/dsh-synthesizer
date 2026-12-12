@@ -38,7 +38,7 @@ import {
   type SynthPatch,
   type Track,
 } from './model.ts'
-import { resolveSynthPatch } from './client/instruments.ts'
+import { resolveSynthPatch } from './shared/synth-patch.ts'
 import { arpSchema, projectSchema } from './schema.ts'
 import { buildCompositionBlueprint, formatBlueprintPrompt, generateSeededGroove, parseSeedOption } from './seed.ts'
 import type { ProjectStore } from './store.ts'

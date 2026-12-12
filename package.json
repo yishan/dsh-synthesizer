@@ -1,6 +1,6 @@
 {
   "name": "dsh-synthesizer",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Multi-track browser synthesizer for DeepSeek Harness. Loop a piano-roll sketch while the session stays open.",
   "type": "module",
   "license": "MIT",
@@ -62,15 +62,14 @@
     "build": "node build.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+    "check:package": "node scripts/check-package.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build && npm run check:package"
   },
   "dependencies": {
     "zod": "4.4.3"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "~4.0.5",
-    "@deepseek-ai/dsh-client-connection": "0.2.1-rc.5",
-    "@deepseek-ai/dsh-client-ui-slots": "0.2.1-rc.5"
+    "@deepseek-ai/cordis": "~4.0.5"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.0.5",

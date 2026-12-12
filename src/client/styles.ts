@@ -83,6 +83,13 @@ const CSS = `
 .dsyn-visual input { width: 100%; accent-color: var(--s-fg); margin: 8px 0; height: 20px; }
 .dsyn-view-hint { text-align: center; color: var(--s-fg2); font-size: 12px; }
 .dsyn-artwork { align-items: center; gap: 16px; padding: 24px; }
+.dsyn-cover-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+.dsyn-cover-tools .dsyn-seg button:disabled { cursor: default; }
+@container synth (max-width: 610px) {
+  .dsyn-artwork { padding: 10px; gap: 10px; }
+  .dsyn-cover-tools { max-width: 310px; gap: 8px; }
+  .dsyn-cover-tools .dsyn-seg button { height: 32px; }
+}
 .dsyn-sleeve { width: 100%; flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
 .dsyn-sleeve canvas { width: min(100cqw, 100cqh); height: auto; }
 .dsyn-project-main:has(.dsyn-thumbnail) { position: relative; padding-left: 48px; }
@@ -416,6 +423,12 @@ const CSS = `
 .dsyn-spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .dsyn-macros { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px 20px; }
 .dsyn-advanced { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; padding-top: 12px; border-top: 1px solid var(--s-line); }
+.dsyn-graph {
+  width: 100%; height: 84px; flex: none; cursor: crosshair; touch-action: none; user-select: none;
+  background: var(--s-hover); color: var(--s-track); border-radius: 6px;
+}
+.dsyn-graph circle { cursor: grab; }
+.dsyn-graph:active, .dsyn-graph:active circle { cursor: grabbing; }
 .dsyn-module { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .dsyn-module-title { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; color: var(--s-fg2); min-height: 24px; }
 .dsyn-param { display: flex; flex-direction: column; gap: 4px; font-size: 12px; cursor: pointer; min-width: 0; }
@@ -451,8 +464,10 @@ const CSS = `
 .dsyn-side:hover .dsyn-btn.is-quiet, .dsyn-side.is-playing .dsyn-btn.is-quiet { color: var(--s-fg); }
 .dsyn-side .dsyn-btn:hover:not(:disabled) { background: var(--s-active); }
 .dsyn-side .dsyn-btn.is-danger[aria-pressed="true"] { color: var(--s-danger); border-color: transparent; }
+.dsyn-side-detail { flex: 1; min-width: 0; padding: 0 6px; display: flex; flex-direction: column; }
+.dsyn-side-detail canvas { width: 100%; height: 10px; color: var(--s-fg2); }
 .dsyn-side-name {
-  flex: 1; min-width: 0; padding: 0 6px; font-size: 13px; color: var(--s-fg2);
+  min-width: 0; font-size: 13px; color: var(--s-fg2);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .dsyn-side:hover .dsyn-side-name, .dsyn-side.is-playing .dsyn-side-name { color: var(--s-fg); }

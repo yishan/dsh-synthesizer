@@ -21,9 +21,15 @@ Use the view bar above the tracks to switch between Edit, Arrangement, Orbit, La
 - **Orbit** follows track order from the outside in. Each turn spans up to four bars. Arc length follows duration and brightness follows velocity.
 - **Arrangement** shows the entire song. Melodic lanes scale to each track’s pitch range. Drum lanes follow the drum editor’s row order.
 - **Landscape** draws ridges from note pitch, duration and velocity. The contours describe the score, not measured audio levels.
-- **Artwork** generates project thumbnails and a downloadable 1600 × 1600 PNG from the composition and patches. Renaming, muting and soloing preserve the cover. Existing projects need no migration.
+- **Artwork** hides the track list. Record pulses with the kick, Particles layers one band per track, and Terminal displays the current bar’s 16 steps and note strengths. Reduced motion keeps previews static. Style selection leaves the project and its static Record thumbnail intact.
 
 In playback views, click a track to select it or double-click to edit. Keyboard users can select tracks with 1–8 and choose Edit. Seek using the slider or the ruler in Arrangement and Landscape. Reduced motion lowers the refresh rate.
+
+### Cover export and sound design
+
+- Export a 1600 × 1600 PNG of the original static record or the current particle or terminal preview.
+- Export a 15 or 30 second 1080 × 1080 music video starting on beat one. The clip repeats or trims the project mix. H.264/AAC MP4 is preferred when supported. Recording runs in real time and uses only the project mix and canvas. Stay on the cover until the download starts. Switching views, hiding the page or pressing Cancel stops recording.
+- In Edit → Sound → All Params on melodic tracks, drag the ADSR nodes or adjust filter and LFO frequency horizontally and resonance or depth vertically. Choose a modulation target to show the LFO. These curves illustrate the settings. The sliders remain keyboard accessible. The expanded sidebar shows the master waveform during playback.
 
 ## AI Composition & `/synth` Command
 

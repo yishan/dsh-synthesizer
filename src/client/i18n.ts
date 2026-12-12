@@ -13,6 +13,19 @@ export const SUPPORTED_LOCALES: readonly Locale[] = ['zh-CN', 'en'] as const
 
 const zhCN = {
   'panel.title': '合成器',
+  'cover.style': '封面样式',
+  'cover.record': '唱片',
+  'cover.particles': '粒子',
+  'cover.terminal': '终端',
+  'cover.video': '导出视频',
+  'cover.duration': '视频时长',
+  'cover.videoHint': '从第一拍开始，循环至所选时长，含工程音频',
+  'cover.cancel': '取消',
+  'cover.recording': '请保持当前封面可见，离开会取消导出。',
+  'cover.unsupported': '当前浏览器无法录制带声视频，仍可导出 PNG。',
+  'graph.env': '拖动节点调整起音、衰减、延音和释放',
+  'graph.filter': '低通响应示意。横向调截止频率，纵向调共振',
+  'graph.lfo': '一秒调制波形。横向调速率，纵向调深度',
 
   'view.label': '工作区视图',
   'view.edit': '编辑',
@@ -473,6 +486,19 @@ export type MessageKey = keyof typeof zhCN
 
 const en: Record<MessageKey, string> = {
   'panel.title': 'Synthesizer',
+  'cover.style': 'Cover style',
+  'cover.record': 'Record',
+  'cover.particles': 'Particles',
+  'cover.terminal': 'Terminal',
+  'cover.video': 'Export video',
+  'cover.duration': 'Video duration',
+  'cover.videoHint': 'Start at beat one and loop to the selected duration with project audio',
+  'cover.cancel': 'Cancel',
+  'cover.recording': 'Keep this cover visible. Leaving cancels the export.',
+  'cover.unsupported': 'Video recording is unavailable in this browser. PNG export is available.',
+  'graph.env': 'Drag the nodes to adjust attack, decay, sustain and release',
+  'graph.filter': 'Low-pass preview. Drag horizontally for cutoff and vertically for resonance',
+  'graph.lfo': 'One second of modulation. Drag horizontally for rate and vertically for depth',
 
   'view.label': 'Workspace view',
   'view.edit': 'Edit',

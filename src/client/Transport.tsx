@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { getEngine } from './engine.ts'
 import { t, useLocale } from './i18n.ts'
 import { Icon } from './icons.tsx'
@@ -122,9 +122,43 @@ export function Transport({
     >
       {play}
       {stop}
-      <span className="dsyn-side-name" title={state.project.name}>{state.project.name}</span>
+      <span className="dsyn-side-detail">
+        <span className="dsyn-side-name" title={state.project.name}>{state.project.name}</span>
+        {state.playing && !state.muted && <MiniWave />}
+      </span>
       {position}
       {mute}
     </div>
   )
+}
+
+/** Reuse the master analyser. No new audio graph or React updates per frame. */
+function MiniWave() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const g = ref.current?.getContext('2d')
+    if (!g) return
+    const engine = getEngine()
+    const samples = new Uint8Array(128)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let last = -Infinity
+    let frame = 0
+    const draw = (now: number) => {
+      if (now - last > (reduced.matches ? 500 : 64) && engine.readWaveform(samples)) {
+        g.clearRect(0, 0, 192, 20)
+        g.strokeStyle = getComputedStyle(g.canvas).color
+        g.lineWidth = 2
+        g.beginPath()
+        for (let i = 0; i < samples.length; i++) {
+          g.lineTo(i * 192 / 127, 10 - Math.tanh((samples[i] - 128) / 35) * 9)
+        }
+        g.stroke()
+        last = now
+      }
+      frame = requestAnimationFrame(draw)
+    }
+    frame = requestAnimationFrame(draw)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return <canvas ref={ref} width={192} height={20} aria-hidden="true" />
 }

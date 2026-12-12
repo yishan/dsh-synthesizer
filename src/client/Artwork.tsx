@@ -1,57 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { artworkSeed } from '../artwork.ts'
+import { coverPainter, drawCover, type CoverStyle } from './cover-art.ts'
+import { recordCover, videoFormat } from './cover-video.ts'
+import { getEngine } from './engine.ts'
+import { useProject } from './use-project.ts'
 import type { Project } from '../model.ts'
 import { downloadFile, safeFileName } from './download.ts'
 import { t } from './i18n.ts'
 import { Icon } from './icons.tsx'
-
-const palettes = [
-  ['#171d30', '#ff6647', '#f3daa3', '#749ce0'],
-  ['#122623', '#c4f687', '#6bc7ad', '#ff9666'],
-  ['#f2e9d6', '#0c3e80', '#4691b9', '#d94b23'],
-  ['#251a2a', '#ffa098', '#bd89ed', '#fdcc67'],
-  ['#f2c057', '#232128', '#b13b29', '#fff1cc'],
-  ['#111317', '#e8eddf', '#71888f', '#d6ff67'],
-]
-
-/** A family of nested, phase-shifted record grooves, drawn in a 1000-unit square. */
-function drawCover(canvas: HTMLCanvasElement, seed: number, bpm: number, tracks: number) {
-  const g = canvas.getContext('2d')
-  if (!g) return
-  const [paper, first, second, accent] = palettes[seed % palettes.length]
-  const tau = Math.PI * 2
-  const lobes = 2 + (seed >>> 8) % 6
-  const drift = ((seed >>> 12) % 9 - 4) * 0.28
-  const phase = (seed >>> 18) / 16384 * tau
-  const rings = 38 + Math.round(bpm / 5)
-  const resolution = canvas.width < 128 ? 90 : 520
-  const scale = canvas.width / 1000
-  g.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2)
-  g.fillStyle = paper
-  g.fillRect(-500, -500, 1000, 1000)
-  g.rotate(phase)
-  for (let i = 0; i < rings; i++) {
-    const u = i / (rings - 1)
-    g.beginPath()
-    for (let j = 0; j < resolution; j++) {
-      const a = j / resolution * tau
-      const wave = Math.sin(lobes * a + drift * u * 4) * 0.15 + Math.cos((tracks + 1) * a - phase - u * 3) * 0.055
-      const r = (67 + 331 * u) * (1 + wave)
-      const x = Math.cos(a) * r + 60 * (1 - u) * Math.sin(u * 5 + phase)
-      const y = Math.sin(a) * r + 50 * (1 - u) * Math.cos(u * 5 + phase)
-      g.lineTo(x, y)
-    }
-    g.closePath()
-    g.lineWidth = 2.6 + 1.35 * Math.sin(3 * tau * u + phase)
-    g.strokeStyle = u < 0.22 ? accent : u < 0.52 ? second : first
-    g.stroke()
-  }
-  g.beginPath()
-  g.arc(60 * Math.sin(phase), 50 * Math.cos(phase), 38, 0, tau)
-  g.arc(60 * Math.sin(phase), 50 * Math.cos(phase), 7, 0, tau)
-  g.fillStyle = accent
-  g.fill('evenodd')
-}
 
 export function Thumbnail({ seed, bpm, tracks }: { seed: number; bpm: number; tracks: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -59,27 +14,131 @@ export function Thumbnail({ seed, bpm, tracks }: { seed: number; bpm: number; tr
   return <canvas ref={ref} aria-hidden="true" width={96} height={96} className="dsyn-thumbnail" />
 }
 
-export function Artwork({ project }: { project: Project }) {
+const styles: CoverStyle[] = ['record', 'particles', 'terminal']
+
+export function Artwork({ project, style, setStyle }: {
+  project: Project
+  style: CoverStyle
+  setStyle: (next: CoverStyle) => void
+}) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const recording = useRef<AbortController>()
   const [failed, setFailed] = useState(false)
+  const [seconds, setSeconds] = useState<15 | 30>(15)
+  const [elapsed, setElapsed] = useState<number | null>(null)
+  const { playing, muted, masterVolume } = useProject()
+  const busy = elapsed !== null
+  const supported = videoFormat()
+  const engine = getEngine()
+  useEffect(() => {
+    const canvas = ref.current
+    if (!canvas) return
+    const paint = coverPainter(canvas, project, style)
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    let frame = 0
+    let last = -Infinity
+    const update = (now: number) => {
+      const live = !muted && masterVolume > 0 && !reduced.matches
+      if (now - last >= 40) {
+        const beat = live ? engine.getCurrentBeat() : 0
+        paint(beat, live && (playing || beat > 0))
+        last = now
+      }
+      if (live && playing) frame = requestAnimationFrame(update)
+    }
+    const refresh = () => {
+      cancelAnimationFrame(frame)
+      last = -Infinity
+      update(performance.now())
+    }
+    refresh()
+    const unsubscribe = engine.onPositionChange(refresh)
+    reduced.addEventListener('change', refresh)
+    return () => {
+      unsubscribe()
+      reduced.removeEventListener('change', refresh)
+      cancelAnimationFrame(frame)
+    }
+  }, [project, style, engine, playing, muted, masterVolume])
   useEffect(() => {
     setFailed(false)
-    if (ref.current) drawCover(ref.current, artworkSeed(project), project.bpm, project.tracks.length)
-  }, [project])
+    setElapsed(null)
+    return () => {
+      recording.current?.abort()
+      recording.current = undefined
+    }
+  }, [project.id, style])
+
   const save = () => {
-    ref.current?.toBlob(blob => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 1600
+    // Keep the original static record reproducible. Other styles capture the displayed beat.
+    const beat = style === 'record' || muted || !masterVolume || matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 0 : engine.getCurrentBeat()
+    coverPainter(canvas, project, style)(beat, false)
+    canvas.toBlob(blob => {
       setFailed(!blob)
       if (blob) downloadFile(blob, 'image/png', `${safeFileName(project.name)}.png`)
     }, 'image/png')
   }
+  const video = async () => {
+    if (recording.current) {
+      recording.current.abort()
+      return
+    }
+    setFailed(false)
+    setElapsed(0)
+    const controller = new AbortController()
+    recording.current = controller
+    const onVisibility = () => {
+      if (document.hidden) controller.abort()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    try {
+      const blob = await recordCover(project, style, seconds, controller.signal, setElapsed)
+      if (!controller.signal.aborted) {
+        const extension = blob.type === 'video/mp4' ? 'mp4' : 'webm'
+        downloadFile(blob, blob.type, `${safeFileName(project.name)}-${style}-${seconds}s.${extension}`)
+      }
+    } catch {
+      if (!controller.signal.aborted) setFailed(true)
+    } finally {
+      document.removeEventListener('visibilitychange', onVisibility)
+      if (recording.current === controller) {
+        recording.current = undefined
+        setElapsed(null)
+      }
+    }
+  }
   return (
     <div className="dsyn-artwork">
       <div className="dsyn-sleeve">
-        <canvas width={1600} height={1600} ref={ref} role="img" aria-label={t('view.cover', { name: project.name })} />
+        <canvas width={1080} height={1080} ref={ref} role="img"
+          aria-label={t('view.cover', { name: project.name }) + ' · ' + t(`cover.${style}`)} />
       </div>
-      <button type="button" onClick={save} className="dsyn-btn">
-        <Icon name="download" /> {t('view.download')} · 1600 × 1600
-      </button>
+      <div className="dsyn-cover-tools">
+        <div className="dsyn-seg" role="group" aria-label={t('cover.style')}>
+          {styles.map(id => (
+            <button type="button" key={id} disabled={busy} data-cover={id}
+              aria-pressed={style === id} onClick={() => setStyle(id)}>{t(`cover.${id}`)}</button>
+          ))}
+        </div>
+        <button type="button" onClick={save} className="dsyn-btn" title="1600 × 1600">
+          <Icon name="download" /> {t('view.download')}
+        </button>
+        <div className="dsyn-line">
+          <select className="dsyn-field" aria-label={t('cover.duration')} value={seconds} disabled={busy || !supported}
+            onChange={e => setSeconds(e.target.value === '30' ? 30 : 15)}>
+            <option value="15">15 s</option><option value="30">30 s</option>
+          </select>
+          <button type="button" onClick={() => { void video() }} className="dsyn-btn"
+            disabled={!supported} data-video={busy ? 'busy' : 'ready'} title={t('cover.videoHint')}>
+            {busy ? `${t('cover.cancel')} · ${elapsed}/${seconds} s` : t('cover.video')}
+          </button>
+        </div>
+      </div>
+      {busy && <span role="status" className="dsyn-caption">{t('cover.recording')}</span>}
+      {!supported && <span className="dsyn-caption">{t('cover.unsupported')}</span>}
       {failed && <div role="alert">{t('view.exportError')}</div>}
     </div>
   )

@@ -14,6 +14,7 @@ export function visualScore(project: Project) {
     const low = Math.min(...pitches)
     const high = Math.max(...pitches)
     const notes = track.notes.map(n => ({
+      pitch: n.pitch,
       start: n.startBeat + swingOffset(n.startBeat, project.swing),
       end: Math.min(beats, n.startBeat + n.durationBeats),
       height: track.instrumentId === 'drums'

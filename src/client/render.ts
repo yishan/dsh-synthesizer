@@ -67,23 +67,24 @@ export function encodeWav(source: PcmSource, ceiling?: number): Uint8Array<Array
   return bytes
 }
 
-/** Render one pass of the loop, muted tracks left out, exactly as playback would sound. */
-export async function renderProject(project: Project): Promise<AudioBuffer> {
+/** WAV renders one pass plus tails. Video repeats the score for the requested clip length. */
+export async function renderProject(project: Project, clipSeconds?: 15 | 30): Promise<AudioBuffer> {
   const Offline = globalThis.OfflineAudioContext
   if (Offline === undefined) throw new Error('render_unavailable')
-  const once: Project = { ...project, loop: false }
-  const loopSeconds = once.bars * once.beatsPerBar * (60 / once.bpm)
-  const ctx = new Offline(2, Math.ceil((loopSeconds + TAIL_SECONDS) * SAMPLE_RATE), SAMPLE_RATE)
+  const score: Project = { ...project, loop: clipSeconds !== undefined }
+  const duration = clipSeconds ?? score.bars * score.beatsPerBar * (60 / score.bpm)
+  const tail = clipSeconds === undefined ? TAIL_SECONDS : 0
+  const ctx = new Offline(2, Math.ceil((duration + tail) * SAMPLE_RATE), SAMPLE_RATE)
   const settings = loadSettings()
   const mix = createMixGraph(ctx, ctx.destination)
-  mix.setTempo(once.bpm)
+  mix.setTempo(score.bpm)
   mix.setMasterVolume?.(settings.masterVolume)
   mix.setSidechainStrength?.(settings.sidechainStrength)
   const step = advanceScheduler(
-    { origin: 0, scheduledUntilBeat: 0, signature: schedulerSignature(once) },
+    { origin: 0, scheduledUntilBeat: 0, signature: schedulerSignature(score) },
     0,
-    loopSeconds + 0.001,
-    once,
+    duration + 0.001,
+    score,
     true,
   )
   // The instruments only use the node factories and the clock, which both context kinds share.

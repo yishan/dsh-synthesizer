@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import { STEP_BEATS, type Track } from '../model.ts'
+import type { CoverStyle } from './cover-art.ts'
 import { Artwork } from './Artwork.tsx'
 import { getEngine } from './engine.ts'
 import { t, useLocale } from './i18n.ts'
@@ -19,6 +20,7 @@ export function VisualWorkspace({ state, track, children }: {
   children: ReactNode
 }): JSX.Element {
   const [view, setView] = useState<View>('edit')
+  const [cover, setCover] = useState<CoverStyle>('record')
   const root = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const [native, setNative] = useState(false)
@@ -71,7 +73,7 @@ export function VisualWorkspace({ state, track, children }: {
           <aside aria-label={t('editor.tracksAria')} className="dsyn-tracks">{children}</aside>
         )}
         <PianoRoll track={track} bars={state.project.bars} visible={view === 'edit'} />
-        {view === 'edit' ? null : view === 'artwork' ? <Artwork project={state.project} /> : (
+        {view === 'edit' ? null : view === 'artwork' ? <Artwork project={state.project} style={cover} setStyle={setCover} /> : (
           <LiveScore mode={view} state={state} aligned={aligned} edit={() => setView('edit')} />
         )}
       </div>

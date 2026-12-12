@@ -13,6 +13,7 @@ import {
   resolveSynthPatch,
 } from './instruments.ts'
 import { isPreset, presetDescription, presetLabel, presetsFor } from './presets.ts'
+import { PatchGraph } from './PatchGraph.tsx'
 import { Icon } from './icons.tsx'
 import { getProjectStore } from './project-store.ts'
 import { rangeFill } from './styles.ts'
@@ -277,12 +278,14 @@ export function SynthControls({ track, playing }: { track: Track; playing: boole
           </div>
           <div className="dsyn-module">
             <div className="dsyn-module-title"><span>{t('synth.filter')}</span></div>
+            <PatchGraph kind="filter" patch={patch} change={setPatch} />
             <Param label={t('synth.cutoff')} value={Math.round(patch.cutoff)} min={80} max={12000} step={20} unit=" Hz" onChange={(v) => { setPatch({ cutoff: v }) }} />
             <Param label={t('synth.resonance')} value={Number(patch.resonance.toFixed(1))} min={0.5} max={18} step={0.5} unit="" onChange={(v) => { setPatch({ resonance: v }) }} />
             <Param label={t('synth.envMod')} value={Math.round(patch.envMod * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => { setPatch({ envMod: v / 100 }) }} />
           </div>
           <div className="dsyn-module">
             <div className="dsyn-module-title"><span>{t('synth.env')}</span></div>
+            <PatchGraph kind="env" patch={patch} change={setPatch} />
             <Param label={t('synth.attack')} value={Number(patch.attack.toFixed(2))} min={0.005} max={0.8} step={0.01} unit=" s" onChange={(v) => { setPatch({ attack: v }) }} />
             <Param label={t('synth.decay')} value={Number(patch.decay.toFixed(2))} min={0.02} max={1.2} step={0.02} unit=" s" onChange={(v) => { setPatch({ decay: v }) }} />
             <Param label={t('synth.sustain')} value={Math.round(patch.sustain * 100)} min={0} max={100} step={1} unit="%" onChange={(v) => { setPatch({ sustain: v / 100 }) }} />
@@ -315,6 +318,7 @@ export function SynthControls({ track, playing }: { track: Track; playing: boole
               <span className="dsyn-caption">{t('synth.lfoHint')}</span>
             ) : (
               <>
+                <PatchGraph kind="lfo" patch={patch} change={setPatch} />
                 <Param label={t('synth.lfoRate')} value={Number((patch.lfoRate ?? 5).toFixed(1))} min={0.1} max={12} step={0.1} unit=" Hz" onChange={(v) => { setPatch({ lfoRate: v }) }} />
                 <Param label={t('synth.lfoDepth')} value={Math.round((patch.lfoDepth ?? 0) * 100)} min={1} max={100} step={1} unit="%" onChange={(v) => { setPatch({ lfoDepth: v / 100 }) }} />
               </>

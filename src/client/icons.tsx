@@ -1,5 +1,7 @@
 /** 16px line icons drawn on one grid with one stroke weight. They take the text colour. */
 const PATHS = {
+  expand: <path d="M2 6V2h4m4 0h4v4m0 4v4h-4m-4 0H2v-4" />,
+  shrink: <path d="M6 2v4H2m12 0h-4V2m0 12v-4h4M2 10h4v4" />,
   play: <path d="M5 3.2v9.6L12.8 8 5 3.2z" fill="currentColor" stroke="none" />,
   pause: <path d="M4.5 3.5h2.4v9H4.5zM9.1 3.5h2.4v9H9.1z" fill="currentColor" stroke="none" />,
   stop: <rect x="4" y="4" width="8" height="8" rx="1.2" fill="currentColor" stroke="none" />,

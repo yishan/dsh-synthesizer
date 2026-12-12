@@ -14,6 +14,21 @@ export const SUPPORTED_LOCALES: readonly Locale[] = ['zh-CN', 'en'] as const
 const zhCN = {
   'panel.title': '合成器',
 
+  'view.label': '工作区视图',
+  'view.edit': '编辑',
+  'view.orbit': '节奏环',
+  'view.arrangement': '编曲总览',
+  'view.landscape': '声景地形',
+  'view.artwork': '封面',
+  'view.expand': '全屏',
+  'view.exit': '退出全屏',
+  'view.orbitHint': '从外向内对应音轨顺序，每圈最多 4 小节。双击圆环编辑音轨。',
+  'view.landscapeHint': '山脊由音高和力度生成。双击音轨编辑。',
+  'view.arrangementHint': '点击标尺定位，双击音轨编辑。各轨按自身音域显示。',
+  'view.cover': '《{name}》的封面',
+  'view.download': '导出 PNG',
+  'view.exportError': '封面导出失败，请重试。',
+
   // Transport
   'transport.play': '播放',
   'transport.pause': '暂停',
@@ -458,6 +473,21 @@ export type MessageKey = keyof typeof zhCN
 
 const en: Record<MessageKey, string> = {
   'panel.title': 'Synthesizer',
+
+  'view.label': 'Workspace view',
+  'view.edit': 'Edit',
+  'view.orbit': 'Orbit',
+  'view.arrangement': 'Arrangement',
+  'view.landscape': 'Landscape',
+  'view.artwork': 'Artwork',
+  'view.expand': 'Full screen',
+  'view.exit': 'Exit full screen',
+  'view.orbitHint': 'Tracks run from outside in, up to 4 bars per turn. Double-click a ring to edit.',
+  'view.arrangementHint': 'Click the ruler to seek. Double-click a track to edit. Pitch scales are per track.',
+  'view.landscapeHint': 'Ridges show note pitch and velocity. Double-click a track to edit.',
+  'view.cover': 'Cover for {name}',
+  'view.download': 'Export PNG',
+  'view.exportError': 'Cover export failed. Try again.',
 
   // Transport
   'transport.play': 'Play',

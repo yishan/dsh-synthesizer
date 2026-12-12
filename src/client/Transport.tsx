@@ -39,8 +39,12 @@ export function Transport({
       if (state.playing) raf = requestAnimationFrame(update)
     }
     update()
-    return () => { if (raf !== 0) cancelAnimationFrame(raf) }
-  }, [engine, state.playing, state.project.bpm, state.project.bars])
+    const unsubscribe = engine.onPositionChange(() => { if (!state.playing) update() })
+    return () => {
+      unsubscribe()
+      if (raf !== 0) cancelAnimationFrame(raf)
+    }
+  }, [engine, state.playing, state.project.id, state.project.bpm, state.project.bars])
 
   const playLabel = state.playing ? t('transport.pause') : t('transport.play')
   const muteLabel = state.muted ? t('transport.unmute') : t('transport.mute')

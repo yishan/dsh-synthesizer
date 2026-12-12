@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_PROJECTS, createDefaultProject } from '../src/schema.ts'
+import { artworkSeed } from '../src/artwork.ts'
 import { ProjectStore } from '../src/store.ts'
 
 const directories: string[] = []
@@ -25,6 +26,8 @@ describe('project store', () => {
     const saved = store.save(createDefaultProject('alpha'))
     store.save({ ...createDefaultProject('beta'), name: '第二个' })
     expect(store.read('alpha')).toEqual(saved)
+    expect(store.list()[0]).not.toHaveProperty('artworkSeed')
+    expect(store.list({ artwork: true }).find(p => p.id === 'alpha')?.artworkSeed).toBe(artworkSeed(saved))
     expect(store.list().map((item) => item.id)).toEqual(['beta', 'alpha'])
     const projects = fileURLToPath(new URL('storages/dsh-synthesizer/projects/', url))
     writeFileSync(join(projects, 'broken.json'), '{')

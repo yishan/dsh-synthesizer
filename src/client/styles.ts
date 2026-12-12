@@ -41,7 +41,7 @@ const CSS = `
 }
 
 /* Page skeleton: top bar, then tracks beside the editor. Only the grid scrolls. */
-.dsyn-page { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
+.dsyn-page { container: synth / inline-size; position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; isolation: isolate; }
 .dsyn-top {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 8px 16px; padding: 8px 12px; border-bottom: 1px solid var(--s-line);
@@ -58,6 +58,54 @@ const CSS = `
   padding: 8px; overflow-y: auto; border-right: 1px solid var(--s-line);
 }
 .dsyn-editor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+/* The editing surface and visual views share the same transport and track list. */
+.dsyn-workspace { background: var(--s-bg); }
+.dsyn-screen {
+  width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0;
+  margin: 0; background: var(--s-bg); color: var(--s-fg);
+}
+.dsyn-screen[open] { display: flex; }
+.dsyn-workspace:fullscreen, .dsyn-screen .dsyn-workspace { padding: 12px; }
+.dsyn-views, .dsyn-view-tabs { display: flex; align-items: center; gap: 3px; }
+.dsyn-views { padding: 5px 8px; border-bottom: 1px solid var(--s-line); justify-content: space-between; }
+.dsyn-workspace:fullscreen .dsyn-views, .dsyn-screen .dsyn-views { flex-wrap: wrap; }
+.dsyn-view-tabs { overflow-x: auto; min-width: 0; padding: 3px; }
+.dsyn-view-tabs .dsyn-btn { flex: none; padding: 0 10px; }
+.dsyn-view-tabs .dsyn-btn[aria-pressed="true"] { color: var(--s-fg); font-weight: 600; }
+.dsyn-views > .dsyn-btn { flex: none; }
+.dsyn-visual, .dsyn-artwork {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 18px;
+}
+.dsyn-visual canvas {
+  flex: 1; width: 100%; min-height: 0; height: 0; color: var(--s-fg); background: var(--s-bg); cursor: pointer;
+}
+.dsyn-visual input { width: 100%; accent-color: var(--s-fg); margin: 8px 0; height: 20px; }
+.dsyn-view-hint { text-align: center; color: var(--s-fg2); font-size: 12px; }
+.dsyn-artwork { align-items: center; gap: 16px; padding: 24px; }
+.dsyn-sleeve { width: 100%; flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; }
+.dsyn-sleeve canvas { width: min(100cqw, 100cqh); height: auto; }
+.dsyn-project-main:has(.dsyn-thumbnail) { position: relative; padding-left: 48px; }
+.dsyn-thumbnail { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); width: 34px; height: 34px; border-radius: 4px; }
+@container synth (max-width: 710px) {
+  .dsyn-body { flex-direction: column; }
+  .dsyn-body .dsyn-tracks { flex: none; flex-direction: row; overflow: auto; border: 0; border-bottom: 1px solid var(--s-line); padding: 4px; }
+  .dsyn-tracks .dsyn-track { flex: 0 0 200px; min-width: 0; }
+  .dsyn-tracks .dsyn-add { flex: none; align-self: center; }
+  .dsyn-top.is-inset { padding: 44px 8px 6px; }
+  .dsyn-top { padding: 6px 8px; gap: 6px; }
+  .dsyn-top .dsyn-group { min-width: 0; gap: 4px; }
+  .dsyn-top .dsyn-project-button { max-width: 42cqw; }
+  .dsyn-top .dsyn-pop { position: static; }
+  .dsyn-top { position: relative; z-index: 12; }
+  .dsyn-top .dsyn-menu { left: 5px; right: 5px; width: auto; max-height: 55vh; overflow: auto; }
+  .dsyn-views { padding: 3px; }
+  .dsyn-view-tabs .dsyn-btn { padding: 0 6px; height: 34px; font-size: 12px; }
+  .dsyn-visual { padding: 6px 10px 10px; }
+}
+@media (hover: none) {
+  .dsyn-project .dsyn-project-actions { opacity: 1; }
+  .dsyn-visual input { height: 32px; }
+}
 .dsyn-status { font-size: 11px; color: var(--s-fg3); min-width: 44px; text-align: right; }
 .dsyn-label { font-size: 12px; color: var(--s-fg2); display: inline-flex; align-items: center; gap: 6px; }
 .dsyn-caption { font-size: 11px; color: var(--s-fg3); }

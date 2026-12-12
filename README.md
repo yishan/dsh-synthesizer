@@ -14,6 +14,17 @@ The workspace has three regions: a top bar (transport, BPM, bars, `×2` bar doub
 
 All edits support undo (`⌘Z / Ctrl+Z`).
 
+## Visual views and artwork
+
+Switch between Edit, Orbit, Arrangement, Landscape and Artwork without interrupting playback. The expand button uses native full screen when available and falls back to the current window.
+
+- **Orbit** follows track order from the outside in. Each turn spans up to four bars. Arc length follows duration and brightness follows velocity.
+- **Arrangement** shows the entire song. Melodic lanes scale to each track’s pitch range. Drum lanes follow the drum editor’s row order.
+- **Landscape** draws ridges from note pitch, duration and velocity. The contours describe the score, not measured audio levels.
+- **Artwork** generates project thumbnails and a downloadable 1600 × 1600 PNG from the composition and patches. Renaming, muting and soloing preserve the cover. Existing projects need no migration.
+
+In playback views, click a track to select it or double-click to edit. Keyboard users can select tracks with 1–8 and choose Edit. Seek using the slider or the ruler in Arrangement and Landscape. Reduced motion lowers the refresh rate.
+
 ## AI Composition & `/synth` Command
 
 `dsh-synthesizer` registers 4 host agent tools (`synthesizer_list_projects`, `synthesizer_get_project`, `synthesizer_save_project`, `synthesizer_update_track`), a `dsh-synthesizer:composition` system prompt section, and the `/synth` slash command:

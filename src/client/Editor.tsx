@@ -15,7 +15,6 @@ import {
 import { Icon } from './icons.tsx'
 import { instrumentLabel, listInstruments } from './instruments.ts'
 import { connectMidiInput } from './midi-input.ts'
-import { PianoRoll } from './PianoRoll.tsx'
 import { Popover } from './Popover.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import type { SidechainStrength } from './local-state.ts'
@@ -23,6 +22,7 @@ import { getProjectStore } from './project-store.ts'
 import { useSidebarWide } from './sidebar-state.ts'
 import { ensureStyles, rangeFill, trackColor } from './styles.ts'
 import { Transport } from './Transport.tsx'
+import { VisualWorkspace } from './VisualWorkspace.tsx'
 import { useProject } from './use-project.ts'
 
 const ERROR_KEYS: Record<string, MessageKey> = {
@@ -103,6 +103,7 @@ export function Editor(): JSX.Element {
       const track = current.project.tracks.find((t) => t.id === current.selectedTrackId) ?? current.project.tracks[0]
 
       if (event.code === 'Space') {
+        if (event.target instanceof HTMLElement && event.target.closest('.dsyn-views button, .dsyn-artwork button')) return
         event.preventDefault()
         engine.togglePlay()
         return
@@ -498,7 +499,7 @@ export function Editor(): JSX.Element {
           </button>
         </aside>
 
-        <PianoRoll track={selected} bars={project.bars} playing={state.playing} />
+        <VisualWorkspace state={state} track={selected} />
       </div>
 
       {state.lastDeleted !== null ? (

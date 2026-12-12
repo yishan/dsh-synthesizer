@@ -19,6 +19,7 @@ import {
   type SynthPatch,
   type Track,
 } from '../model.ts'
+import { artworkSeed } from '../artwork.ts'
 import { deleteProject, listProjectsWithSync, readProject, saveProject, type ProjectSummary } from './api.ts'
 import { t } from './i18n.ts'
 import {
@@ -92,6 +93,7 @@ function summaryOf(project: Project, previous: readonly ProjectSummary[]): Proje
   next.unshift({
     id: project.id,
     name: project.name,
+    artworkSeed: artworkSeed(project),
     updatedAt: new Date().toISOString(),
     bpm: project.bpm,
     bars: project.bars,

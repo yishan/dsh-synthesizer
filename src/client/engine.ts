@@ -93,6 +93,14 @@ export class Engine {
     this.pause(true)
   }
 
+  // Paused views have no animation loop. Notify them on explicit seeks and rewinds.
+  private positionListeners = new Set<() => void>()
+
+  onPositionChange(listener: () => void): () => void {
+    this.positionListeners.add(listener)
+    return () => { this.positionListeners.delete(listener) }
+  }
+
   seekBeat(targetBeat: number): void {
     const project = this.store.getState().project
     const loopBeats = project.bars * project.beatsPerBar
@@ -108,6 +116,7 @@ export class Engine {
       }
       this.tick()
     }
+    this.positionListeners.forEach(listener => listener())
   }
 
   getCurrentBeat(): number {
@@ -240,6 +249,7 @@ export class Engine {
       this.previews.clear()
       this.cursor = undefined
       this.store.setPlaying(false)
+      this.positionListeners.forEach(listener => listener())
     }
   }
 

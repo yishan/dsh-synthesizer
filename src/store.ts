@@ -1,4 +1,5 @@
 /** Profile JSON store. Project ids are file names, so they cannot escape the directory. */
+import { artworkSeed } from './artwork.ts'
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -27,6 +28,7 @@ export interface ProjectSummary {
   bars: number
   tracks: number
   notes: number
+  artworkSeed?: number
 }
 
 export interface StoreLimits {
@@ -42,7 +44,7 @@ export class ProjectStore {
     private readonly limits: StoreLimits = { maxBytes: MAX_PROJECT_BYTES, maxProjects: MAX_PROJECTS },
   ) {}
 
-  list(): ProjectSummary[] {
+  list({ artwork = false } = {}): ProjectSummary[] {
     const dir = this.projectsDir()
     const summaries: Array<ProjectSummary & { mtime: number }> = []
     for (const entry of readdirSync(dir)) {
@@ -59,6 +61,7 @@ export class ProjectStore {
           bars: project.bars,
           tracks: project.tracks.length,
           notes: project.tracks.reduce((total, track) => total + track.notes.length, 0),
+          ...(artwork ? { artworkSeed: artworkSeed(project) } : {}),
           mtime,
         })
       } catch {

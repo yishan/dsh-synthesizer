@@ -87,7 +87,7 @@ const BRUSH_MODES: ReadonlyArray<{ id: ChordBrushMode; labelKey: MessageKey }> =
  * A drum track gets an 8-row step grid; other tracks get a piano roll with
  * drag-to-length notes, scale shading, and ghost notes from the other tracks.
  */
-export function PianoRoll({ track, bars, playing }: { track: Track; bars: number; playing: boolean }): JSX.Element {
+export function PianoRoll({ track, bars, visible }: { track: Track; bars: number; visible: boolean }): JSX.Element {
   useLocale()
   const state = useProject()
   const store = getProjectStore()
@@ -115,15 +115,19 @@ export function PianoRoll({ track, bars, playing }: { track: Track; bars: number
     for (let pitch = PITCH_MAX; pitch >= PITCH_MIN; pitch -= 1) pitches.push(pitch)
   }
 
+  const centeredTrack = useRef<string>()
   // Centre the roll around C4 when switching to a melodic track.
   useEffect(() => {
     const node = scroller.current
-    if (node === null) return
+    const key = JSON.stringify([state.project.id, track.id, drums])
+    if (!visible || node === null || centeredTrack.current === key) return
+    centeredTrack.current = key
     node.scrollTop = drums ? 0 : Math.max(0, (PITCH_MAX - 68) * MELODIC_ROW - 30)
-  }, [drums, track.id])
+  }, [drums, track.id, visible, state.project.id])
 
   // Playhead follows the audio clock without re-rendering React.
   useEffect(() => {
+    if (!visible) return
     let raf = 0
     const updatePlayhead = (): void => {
       const x = KEY_LABEL_WIDTH + engine.getCurrentBeat() * 4 * CELL
@@ -132,8 +136,12 @@ export function PianoRoll({ track, bars, playing }: { track: Track; bars: number
       if (state.playing) raf = requestAnimationFrame(updatePlayhead)
     }
     updatePlayhead()
-    return () => { if (raf !== 0) cancelAnimationFrame(raf) }
-  }, [engine, state.playing, state.project.bpm, bars])
+    const unsubscribe = engine.onPositionChange(() => { if (!state.playing) updatePlayhead() })
+    return () => {
+      unsubscribe()
+      if (raf !== 0) cancelAnimationFrame(raf)
+    }
+  }, [engine, state.playing, state.project.id, state.project.bpm, bars, visible])
 
   // Finish a drag on mouseup anywhere in the window.
   useEffect(() => {
@@ -245,7 +253,7 @@ export function PianoRoll({ track, bars, playing }: { track: Track; bars: number
   }
 
   return (
-    <div className="dsyn-editor" style={{ '--s-track': trackColor(track.instrumentId) } as React.CSSProperties}>
+    <div className="dsyn-editor" style={{ display: visible ? undefined : 'none', '--s-track': trackColor(track.instrumentId) } as React.CSSProperties}>
       <div
         ref={scroller}
         tabIndex={0}
@@ -452,7 +460,7 @@ export function PianoRoll({ track, bars, playing }: { track: Track; bars: number
 
         {drawerOpen ? (
           <div className="dsyn-panel" role="tabpanel">
-            {tab === 'sound' ? <SynthControls track={track} playing={playing} /> : null}
+            {tab === 'sound' ? <SynthControls track={track} playing={visible && state.playing} /> : null}
 
             {tab === 'arrange' ? (
               <>

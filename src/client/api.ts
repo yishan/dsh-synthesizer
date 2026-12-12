@@ -9,6 +9,7 @@ export interface ProjectSummary {
   bars?: number
   tracks?: number
   notes?: number
+  artworkSeed?: number
 }
 
 export interface SyncInfo {

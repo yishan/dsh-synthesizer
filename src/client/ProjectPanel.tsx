@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { MAX_PROJECTS, type Project } from '../model.ts'
+import { artworkSeed } from '../artwork.ts'
+import { Thumbnail } from './Artwork.tsx'
 import type { ProjectSummary } from './api.ts'
 import { downloadFile, safeFileName } from './download.ts'
 import { getEngine } from './engine.ts'
@@ -63,7 +65,7 @@ export function ProjectPanel({
   const [rendering, setRendering] = useState(false)
 
   const currentId = state.project.id
-  const all = state.projects.some((item) => item.id === currentId)
+  const all: ProjectSummary[] = state.projects.some((item) => item.id === currentId)
     ? state.projects
     : [{ id: currentId, name: state.project.name, updatedAt: new Date().toISOString() }, ...state.projects]
   const needle = query.trim().toLowerCase()
@@ -96,6 +98,7 @@ export function ProjectPanel({
         {visible.length === 0 ? <div className="dsyn-menu-title">{t('project.noMatch', { query: query.trim() })}</div> : null}
         {visible.map((item) => {
           const current = item.id === currentId
+          const seed = current ? artworkSeed(state.project) : item.artworkSeed
           const editing = renaming?.id === item.id
           return (
             <div key={item.id} role="listitem" className={`dsyn-project${current ? ' is-current' : ''}`}>
@@ -128,6 +131,10 @@ export function ProjectPanel({
                   }}
                   onDoubleClick={() => { setRenaming({ id: item.id, name: item.name }) }}
                 >
+                  {seed !== undefined && (
+                    <Thumbnail seed={seed} bpm={current ? state.project.bpm : item.bpm ?? 120}
+                      tracks={current ? state.project.tracks.length : item.tracks ?? 1} />
+                  )}
                   <span className="dsyn-project-name">{item.name}</span>
                   <span className="dsyn-project-meta">{current ? `${t('project.current')} · ${describe(item)}` : describe(item)}</span>
                 </button>

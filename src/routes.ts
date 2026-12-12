@@ -64,7 +64,7 @@ export function registerRoutes(
       if (request.method === 'GET') {
         const id = new URL(request.url).searchParams.get('id')
         if (id === null || id === '') {
-          return json({ ok: true, version: VERSION, projects: projects.list(), sync: tracker.snapshot() })
+          return json({ ok: true, version: VERSION, projects: projects.list({ artwork: true }), sync: tracker.snapshot() })
         }
         return json({ ok: true, project: projects.read(id) })
       }

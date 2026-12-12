@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { isTrackAudible, MAX_BARS, MAX_SWING, MAX_TRACKS } from '../model.ts'
+import { MAX_BARS, MAX_SWING, MAX_TRACKS } from '../model.ts'
 import { VERSION } from '../version.ts'
 import { auditionBase, auditionPitch } from './audition.ts'
 import { getEngine } from './engine.ts'
@@ -13,12 +13,12 @@ import {
   type MessageKey,
 } from './i18n.ts'
 import { Icon } from './icons.tsx'
-import { instrumentLabel, listInstruments } from './instruments.ts'
+import { hasInstrument, instrumentLabel, isPlayableTrack, listInstruments } from './instruments.ts'
 import { connectMidiInput } from './midi-input.ts'
 import { Popover } from './Popover.tsx'
 import { ProjectPanel } from './ProjectPanel.tsx'
 import type { SidechainStrength } from './local-state.ts'
-import { getProjectStore } from './project-store.ts'
+import { getProjectStore, missingVoices } from './project-store.ts'
 import { useSidebarWide } from './sidebar-state.ts'
 import { ensureStyles, rangeFill, trackColor } from './styles.ts'
 import { Transport } from './Transport.tsx'
@@ -27,6 +27,11 @@ import { useProject } from './use-project.ts'
 
 const ERROR_KEYS: Record<string, MessageKey> = {
   invalid_project: 'err.invalid_project',
+  arp_save_failed: 'arp.save',
+  project_failed: 'err.projectFailed',
+  host_unreachable: 'err.hostUnreachable',
+  web_audio_unavailable: 'err.webAudioUnavailable',
+  unknown_instrument: 'err.unknownInstrument',
   invalid_id: 'err.invalid_id',
   invalid_json: 'err.invalid_json',
   not_found: 'err.not_found',
@@ -41,11 +46,12 @@ const ERROR_KEYS: Record<string, MessageKey> = {
 
 /** Turn a store error code or a raw fetch failure into a sentence the user can act on. */
 function errorText(code: string): string {
-  const knownKey = ERROR_KEYS[code]
+  const knownKey = Object.hasOwn(ERROR_KEYS, code) ? ERROR_KEYS[code] : undefined
   if (knownKey !== undefined) return t(knownKey)
   const status = /^HTTP (\d+)$/.exec(code)?.[1]
   if (status !== undefined) return t('err.hostHttp', { status })
-  return t('err.hostUnreachable', { code })
+  if (code.startsWith('playback_failed:')) return t('err.playbackFailed', { id: code.slice('playback_failed:'.length) })
+  return t('err.operationFailed', { code })
 }
 
 /**
@@ -103,7 +109,7 @@ export function Editor(): JSX.Element {
       const track = current.project.tracks.find((t) => t.id === current.selectedTrackId) ?? current.project.tracks[0]
 
       if (event.code === 'Space') {
-        if (event.target instanceof HTMLElement && event.target.closest('.dsyn-views button, .dsyn-artwork button')) return
+        if (event.target instanceof HTMLElement && event.target.closest('.dsyn-views button, .dsyn-artwork button, .dsyn-arp button, .dsyn-arp-switch button')) return
         event.preventDefault()
         engine.togglePlay()
         return
@@ -153,7 +159,7 @@ export function Editor(): JSX.Element {
     }
 
     const releaseAll = (): void => {
-      for (const pitch of heldKeys.values()) engine.previewUp(pitch)
+      engine.releasePreviews()
       heldKeys.clear()
       store.setActivePreviewPitch(null)
     }
@@ -184,7 +190,10 @@ export function Editor(): JSX.Element {
           }
         }
       },
-      (names) => { store.setMidiDevices(names) },
+      (names) => {
+        if (names.length < store.getState().midiDevices.length) engine.releasePreviews()
+        store.setMidiDevices(names)
+      },
     )
   }, [engine, store])
 
@@ -210,6 +219,8 @@ export function Editor(): JSX.Element {
   const selected = project.tracks.find((track) => track.id === state.selectedTrackId) ?? project.tracks[0]
   if (selected === undefined) return <div className="dsyn dsyn-page" style={{ padding: 16 }}>{t('editor.noTracks')}</div>
   const instruments = listInstruments()
+  const missing = missingVoices(project)
+  const anySolo = project.tracks.some(t => t.solo && hasInstrument(t.instrumentId))
   const startPlayback = (): void => {
     if (!store.getState().playing) engine.togglePlay()
   }
@@ -268,12 +279,14 @@ export function Editor(): JSX.Element {
               type="button"
               className="dsyn-btn is-small is-active"
               title={t('editor.pendingTitle')}
-              onClick={() => { void store.acceptPendingToolProject() }}
+              onClick={() => { void run(() => store.acceptPendingToolProject()) }}
             >
               {t('editor.pendingOpen', { name: state.pendingToolProject.name })}
             </button>
           ) : null}
-          {state.saveFailed && !state.saving ? (
+          {missing.length > 0 && state.saveFailed ? (
+            <span className="dsyn-status" role="status">{t('editor.unsavedVoice')}</span>
+          ) : state.saveFailed && !state.saving ? (
             <button
               type="button"
               className="dsyn-btn is-small is-danger"
@@ -361,7 +374,16 @@ export function Editor(): JSX.Element {
         </div>
       ) : null}
 
-      {state.error !== null ? (
+      {missing.length > 0 ? (
+        <div role="alert" className="dsyn-alert dsyn-missing">
+          <span>{t('editor.missingVoices', { tracks: missing.join(', ') })}</span>
+          <button type="button" className="dsyn-btn is-small" onClick={() => store.replaceMissingVoices()}>
+            {t('editor.replaceVoices')}
+          </button>
+        </div>
+      ) : null}
+
+      {state.error !== null && !(missing.length > 0 && state.error === 'unknown_instrument') ? (
         <div role="alert" className="dsyn-alert">
           <span>{errorText(state.error)}</span>
           <button type="button" aria-label={t('editor.dismissAlert')} onClick={() => { store.setError(null) }} className="dsyn-btn is-small is-icon is-quiet">
@@ -374,8 +396,7 @@ export function Editor(): JSX.Element {
         <div className="dsyn-track-list">
           {project.tracks.map((track) => {
             const active = track.id === selected.id
-            const dimmed = !isTrackAudible(track, project.tracks)
-            const anySolo = project.tracks.some((t) => t.solo === true)
+            const dimmed = !isPlayableTrack(track, project.tracks)
             const effectiveMuted = track.mute || (anySolo && track.solo !== true)
             return (
               <div
@@ -448,7 +469,7 @@ export function Editor(): JSX.Element {
                         {instrumentLabel(instrument.id).split(' ')[0]}
                       </option>
                     ))}
-                    {instruments.some((instrument) => instrument.id === track.instrumentId)
+                    {hasInstrument(track.instrumentId)
                       ? null
                       : <option value={track.instrumentId}>{track.instrumentId}</option>}
                   </select>
@@ -504,7 +525,8 @@ export function Editor(): JSX.Element {
         <DeletedToast
           key={state.lastDeleted.id}
           name={state.lastDeleted.name}
-          onUndo={() => { void run(() => store.restoreDeleted()) }}
+          onUndo={() => { void run(() => store.restoreDeleted(tracks =>
+            window.confirm(t('project.repairRestore', { tracks: tracks.join(', ') })))) }}
           onDismiss={() => { store.dismissDeleted() }}
         />
       ) : null}

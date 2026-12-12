@@ -280,7 +280,7 @@ export function ProjectPanel({
               } catch {
                 throw new Error('invalid_import')
               }
-              await store.importProject(parsed)
+              await store.importProject(parsed, tracks => window.confirm(t('project.repairImport', { tracks: tracks.join(', ') })))
             })
           }}
         />

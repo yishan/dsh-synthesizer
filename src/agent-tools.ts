@@ -7,7 +7,14 @@
 import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import {
+  ARP_DIRECTIONS,
+  ARP_OCTAVES,
+  ARP_RATES,
+  DEFAULT_ARP,
   BEATS_PER_BAR,
+  BUILTIN_IDS,
+  canonicalInstrumentId,
+  isBuiltinId,
   DRUM_CLAP,
   DRUM_CYMBAL,
   DRUM_HAT,
@@ -32,7 +39,7 @@ import {
   type Track,
 } from './model.ts'
 import { resolveSynthPatch } from './client/instruments.ts'
-import { projectSchema } from './schema.ts'
+import { arpSchema, projectSchema } from './schema.ts'
 import { buildCompositionBlueprint, formatBlueprintPrompt, generateSeededGroove, parseSeedOption } from './seed.ts'
 import type { ProjectStore } from './store.ts'
 import type { SyncTracker } from './sync.ts'
@@ -86,6 +93,25 @@ interface CommandsFace {
       | { kind: 'error'; text: string }
     >
   }) => () => void
+}
+
+const instrumentParameter = {
+  type: 'string',
+  enum: BUILTIN_IDS,
+  description: 'Built-in instrument. Arpeggiation is a separate track setting.',
+}
+
+const arpParameter = {
+  type: 'object',
+  description: 'Arpeggiate held notes on a melodic track. Gate is a percentage of each step.',
+  properties: {
+    enabled: { type: 'boolean' },
+    direction: { type: 'string', enum: ARP_DIRECTIONS },
+    rate: { type: 'integer', enum: ARP_RATES },
+    octaves: { type: 'integer', enum: ARP_OCTAVES },
+    gate: { type: 'integer', minimum: 5, maximum: 100 },
+  },
+  additionalProperties: false,
 }
 
 const VALID_SCALES = new Set<string>([
@@ -150,9 +176,10 @@ function mergeSynthPatch(instrumentId: string, rawSynth: unknown, prevSynth?: Sy
 
 function normalizeTrack(raw: unknown, index: number, bars: number): Track {
   const rec = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
-  const instrumentId = typeof rec.instrumentId === 'string' && /^[a-z0-9-]{1,32}$/.test(rec.instrumentId.trim())
-    ? rec.instrumentId.trim()
-    : (index === 0 ? 'drums' : 'keys')
+  const instrumentId = typeof rec.instrumentId === 'string' ? canonicalInstrumentId(rec.instrumentId) : ''
+  if (!isBuiltinId(instrumentId)) {
+    throw new Error(`unknown_instrument: tracks[${index}].instrumentId must be one of ${BUILTIN_IDS.join(', ')}`)
+  }
   const id = slugId(rec.id, `track-${index + 1}`)
   const name = typeof rec.name === 'string' && rec.name.trim() !== ''
     ? rec.name.trim().slice(0, 40)
@@ -163,6 +190,9 @@ function normalizeTrack(raw: unknown, index: number, bars: number): Track {
     : undefined
   const kit = typeof rec.kit === 'string' && ['classic', '808', 'lofi', 'chip'].includes(rec.kit.trim())
     ? rec.kit.trim()
+    : undefined
+  const arp = instrumentId !== 'drums' && rec.arp !== undefined
+    ? arpSchema.parse({ ...DEFAULT_ARP, ...arpSchema.partial().parse(rec.arp) })
     : undefined
   const synth = rec.synth !== undefined ? mergeSynthPatch(instrumentId, rec.synth) : undefined
   return {
@@ -175,6 +205,7 @@ function normalizeTrack(raw: unknown, index: number, bars: number): Track {
     ...(pan !== undefined ? { pan } : {}),
     ...(kit !== undefined ? { kit } : {}),
     ...(synth !== undefined ? { synth } : {}),
+    ...(arp ? { arp } : {}),
     notes: normalizeNotes(rec.notes, bars),
   }
 }
@@ -317,10 +348,8 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
             properties: {
               id: { type: 'string' },
               name: { type: 'string' },
-              instrumentId: {
-                type: 'string',
-                description: 'e.g. drums, bass, keys, lead, pad, pluck, bell, arp',
-              },
+              instrumentId: instrumentParameter,
+              arp: arpParameter,
               gain: { type: 'number' },
               pan: { type: 'number', description: 'Stereo pan from -1 (left) to 1 (right).' },
               kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip'], description: 'Drum kit sound (for drums tracks).' },
@@ -385,7 +414,8 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
         projectId: { type: 'string', description: 'Target project id.' },
         trackId: { type: 'string', description: 'Track id to update or add.' },
         name: { type: 'string', description: 'Track display name.' },
-        instrumentId: { type: 'string', description: 'Instrument id (drums, bass, keys, lead, pad, pluck, bell, arp).' },
+        instrumentId: instrumentParameter,
+        arp: arpParameter,
         gain: { type: 'number', description: 'Track volume 0..1.' },
         pan: { type: 'number', description: 'Stereo pan -1..1.' },
         kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip'], description: 'Optional drum kit (for drums track).' },
@@ -441,6 +471,7 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
           : prev.synth
         const merged = normalizeTrack({
           ...prev,
+          ...(rec.arp !== undefined ? { arp: { ...prev.arp, ...arpSchema.partial().parse(rec.arp) } } : {}),
           ...(rec.name !== undefined ? { name: rec.name } : {}),
           ...(rec.instrumentId !== undefined ? { instrumentId: rec.instrumentId } : {}),
           ...(rec.gain !== undefined ? { gain: rec.gain } : {}),
@@ -465,6 +496,7 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
           pan: rec.pan,
           kit: rec.kit,
           synth: rec.synth,
+          arp: rec.arp,
           mute: rec.mute,
           solo: rec.solo,
           notes: rec.notes ?? [],
@@ -503,7 +535,8 @@ export function registerPromptSection(promptCtx: Context): boolean {
     text: [
       '## dsh-synthesizer Music Composition & Sound Design',
       'When the user asks to create, compose, remix, or edit music/beats in dsh-synthesizer, use `synthesizer_save_project` (or `synthesizer_list_projects` / `synthesizer_get_project` / `synthesizer_update_track`).',
-      '- Instruments: `drums` (`kit`: `classic` | `808` | `lofi` | `chip`), `bass`, `keys`, `lead`, `pad`, `pluck`, `bell`, `arp`.',
+      '- Instruments: ' + BUILTIN_IDS.map(id => '`' + id + '`').join(', ') + '. Drum kits: `classic` | `808` | `lofi` | `chip`.',
+      '- For arpeggios choose a melodic instrument such as `pluck`, enter sustained chords and set track.arp to {"enabled":true,"direction":"upDown","rate":16,"octaves":2,"gate":65}. Leave it off for written-out patterns.',
       `- Drum MIDI pitches: ${DRUM_KICK}=Kick, ${DRUM_RIM}=Rim, ${DRUM_SNARE}=Snare, ${DRUM_CLAP}=Clap, ${DRUM_HAT}=ClosedHat, ${DRUM_TOM_LOW}=LowTom, ${DRUM_OPEN_HAT}=OpenHat, ${DRUM_CYMBAL}=Crash.`,
       `- Grid & range: 4 beats/bar, \`startBeat\` and \`durationBeats\` in 0.25-beat (16th-note) steps, \`pitch\` ${PITCH_MIN}..${PITCH_MAX}, \`velocity\` 1..127, \`pan\` -1..1.`,
       '- Subtractive Synth Patch (`track.synth`): `waveform` (`sawtooth`/`square`/`triangle`/`sine`), `detune` (0..50 cents unison spread), `subMix` (0..1 octave-below sub osc), `cutoff` (80..12000 Hz lowpass) + `resonance` (Q 0.1..20) + `envMod` (0..1 filter envelope sweep), ADSR (`attack`/`decay`/`sustain`/`release`), `drive` (0..1 saturation), `delayMix` / `reverbMix` (0..1), and `lfoTarget` (`pitch`/`filter`/`amp`) + `lfoRate` + `lfoDepth`.',

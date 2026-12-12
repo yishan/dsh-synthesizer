@@ -31,6 +31,17 @@ In playback views, click a track to select it or double-click to edit. Keyboard 
 - Export a 15 or 30 second 1080 × 1080 music video starting on beat one. The clip repeats or trims the project mix. H.264/AAC MP4 is preferred when supported. Recording runs in real time and uses only the project mix and canvas. Stay on the cover until the download starts. Switching views, hiding the page or pressing Cancel stops recording.
 - In Edit → Sound → All Params on melodic tracks, drag the ADSR nodes or adjust filter and LFO frequency horizontally and resonance or depth vertically. Choose a modulation target to show the LFO. These curves illustrate the settings. The sliders remain keyboard accessible. The expanded sidebar shows the master waveform during playback.
 
+Legacy `arp` tracks play as `pluck` with their notes and custom patches intact. Saving updates the instrument ID. Playback, WAV and video skip tracks with other unknown instruments. Choose sounds individually in the track list or use **Replace with Pluck** to repair all affected tracks. Edits stay on the current page until all missing instruments are replaced.
+
+### Arpeggiator
+
+Select a melodic track in Edit and enable **Sound → Arpeggiator**. Draw a sustained chord or hold A, D and G on the computer keyboard. MIDI input works too.
+
+- Choose Up, Down, Up/down or Random. Set the rate to 1/4, 1/8, 1/16 or 1/32, span 1–4 octaves and adjust gate from 5% to 100% of each step.
+- Defaults are Up, 1/16, one octave and 65% gate. Chord changes restart the sequence. Random order stays consistent across seeks, loops and export.
+- The piano roll and project file retain the input notes. The sound panel, playback views, animated artwork, MIDI, WAV and music videos use the performed sequence. Disable the switch to hear the original chord.
+- For AI composition use held chords and a melodic instrument with a track-level `arp` setting such as `{"enabled":true,"direction":"upDown","rate":16,"octaves":2,"gate":65}`. Keep it disabled for written-out patterns.
+
 ## AI Composition & `/synth` Command
 
 `dsh-synthesizer` registers 4 host agent tools (`synthesizer_list_projects`, `synthesizer_get_project`, `synthesizer_save_project`, `synthesizer_update_track`), a `dsh-synthesizer:composition` system prompt section, and the `/synth` slash command:

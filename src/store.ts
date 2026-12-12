@@ -7,6 +7,7 @@ import {
   MAX_PROJECT_BYTES,
   MAX_PROJECTS,
   projectSchema,
+  storedProjectSchema,
   type Project,
 } from './schema.ts'
 
@@ -51,7 +52,7 @@ export class ProjectStore {
       if (!/^[A-Za-z0-9_-]{1,64}\.json$/.test(entry)) continue
       const path = join(dir, entry)
       try {
-        const project = projectSchema.parse(JSON.parse(readFileSync(path, 'utf8')) as unknown)
+        const project = storedProjectSchema.parse(JSON.parse(readFileSync(path, 'utf8')) as unknown)
         const mtime = statSync(path).mtimeMs
         summaries.push({
           id: project.id,
@@ -76,7 +77,7 @@ export class ProjectStore {
     const path = this.fileFor(id)
     if (!existsSync(path)) throw new ProjectStoreError('not_found', 404)
     try {
-      return projectSchema.parse(JSON.parse(readFileSync(path, 'utf8')) as unknown)
+      return storedProjectSchema.parse(JSON.parse(readFileSync(path, 'utf8')) as unknown)
     } catch (error) {
       if (error instanceof ProjectStoreError) throw error
       throw new ProjectStoreError('invalid_project', 400)
@@ -85,7 +86,10 @@ export class ProjectStore {
 
   save(raw: unknown): Project {
     const parsed = projectSchema.safeParse(raw)
-    if (!parsed.success) throw new ProjectStoreError('invalid_project', 400)
+    if (!parsed.success) {
+      const unknown = parsed.error.issues.some(issue => issue.message === 'unknown_instrument')
+      throw new ProjectStoreError(unknown ? 'unknown_instrument' : 'invalid_project', 400)
+    }
     const body = JSON.stringify(parsed.data)
     if (Buffer.byteLength(body, 'utf8') > this.limits.maxBytes) throw new ProjectStoreError('project_too_large', 400)
     const path = this.fileFor(parsed.data.id)

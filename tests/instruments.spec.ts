@@ -69,6 +69,16 @@ function fakeContext(): { ctx: AudioContext; created: FakeNode[] } {
 }
 
 describe('instruments', () => {
+  it('maps silence to exactly zero on driven voices scheduled ahead of playback', () => {
+    const { ctx } = fakeContext()
+    const shaper = { curve: null as Float32Array | null, connect() {} }
+    ctx.createWaveShaper = () => shaper as unknown as WaveShaperNode
+    getInstrument('pluck').noteOn(ctx, {} as AudioNode, 5, 60, 100, { ...DEFAULT_SYNTH_PATCHES.pluck!, drive: 0.1 })
+    const curve = shaper.curve!
+    expect(curve[(curve.length - 1) / 2]).toBe(0)
+    expect(curve[0]).toBe(-curve[curve.length - 1])
+  })
+
   it('registers nine synth presets and maps the 8-piece drum kit', () => {
     expect(listInstruments().map((instrument) => `${instrument.id}:${instrument.kind}`)).toEqual([
       'lead:synth',

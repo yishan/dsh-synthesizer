@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -33,6 +33,38 @@ describe('project store', () => {
     writeFileSync(join(projects, 'broken.json'), '{')
     expect(store.list().map((item) => item.id)).toEqual(['beta', 'alpha'])
     expect(readdirSync(projects).some((name) => name.includes('.tmp'))).toBe(false)
+  })
+
+  it('opens legacy arp tracks without rewriting the file and saves the canonical voice', () => {
+    const { url } = profile()
+    const store = new ProjectStore(url)
+    const old = store.save(createDefaultProject('legacy'))
+    const path = fileURLToPath(new URL('storages/dsh-synthesizer/projects/legacy.json', url))
+    const track = old.tracks[1]
+    track.instrumentId = 'arp'
+    track.name = '琶音'
+    track.notes = [{ pitch: 60, startBeat: 0.25, durationBeats: 0.5, velocity: 80 }]
+    writeFileSync(path, JSON.stringify(old))
+    const expected = { ...track, instrumentId: 'pluck' }
+    expect(store.read(old.id).tracks[1]).toEqual(expected)
+    expect(readFileSync(path, 'utf8')).toBe(JSON.stringify(old))
+    expect(store.save(old).tracks[1]).toEqual(expected)
+    expect(store.read(old.id).tracks[1]).toEqual(expected)
+  })
+
+  it('keeps an unsupported track readable but rejects unknown ids on write', () => {
+    const { url } = profile()
+    const store = new ProjectStore(url)
+    const old = store.save(createDefaultProject('other'))
+    const path = fileURLToPath(new URL('storages/dsh-synthesizer/projects/other.json', url))
+    old.tracks[1].instrumentId = 'old-voice'
+    writeFileSync(path, JSON.stringify(old))
+    expect(store.list({ artwork: true })[0]?.id).toBe(old.id)
+    expect(store.read(old.id)).toEqual(old)
+    expect(() => store.save({ ...old, bpm: 97 })).toThrow('unknown_instrument')
+    expect(() => store.save({ ...old, id: 'new' })).toThrow('unknown_instrument')
+    expect(store.read(old.id)).toEqual(old)
+    expect(store.list()).toHaveLength(1)
   })
 
   it('rejects path traversal, the project cap, and oversized documents', () => {

@@ -1,7 +1,8 @@
 /** Lookahead scheduler. Timing uses the audio clock, not the timer that polls it. */
-import { getInstrument, type Instrument, type ScheduledNote } from './instruments.ts'
+import { getInstrument, type Instrument, type ScheduledNote, isPlayableTrack } from './instruments.ts'
 import type { MixGraph } from './mix.ts'
-import { DRUM_KICK, isTrackAudible, STEP_BEATS, type Note, type Project, type SynthPatch } from '../model.ts'
+import { performedNotes } from './arpeggiator.ts'
+import { DRUM_KICK, type Note, type Project, type SynthPatch } from '../model.ts'
 
 export interface SchedulerState {
   origin: number
@@ -40,15 +41,7 @@ export function initialSchedulerState(now: number, project: Project): SchedulerS
   return { origin: now, scheduledUntilBeat: 0, signature: schedulerSignature(project) }
 }
 
-/**
- * How late, in beats, a note starting at `startBeat` plays under `swing`.
- * Only the second and fourth sixteenth of each beat move.
- */
-export function swingOffset(startBeat: number, swing: number | undefined): number {
-  if (swing === undefined || swing <= 0) return 0
-  const step = Math.round(startBeat / STEP_BEATS)
-  return step % 2 === 1 ? swing * STEP_BEATS : 0
-}
+export { swingOffset } from './arpeggiator.ts'
 
 function collect(
   project: Project,
@@ -68,11 +61,12 @@ function collect(
     const windowEnd = Math.min(toBeat, loopStart + loopBeats) - loopStart
     if (windowEnd <= windowStart) continue
     for (const track of project.tracks) {
-      if (!isTrackAudible(track, project.tracks)) continue
-      const supportsGlide = LEGATO_GLIDE_INSTRUMENTS.has(track.instrumentId)
+      if (!isPlayableTrack(track, project.tracks)) continue
+      const performed = performedNotes(track, project.swing)
+      const supportsGlide = !track.arp?.enabled && LEGATO_GLIDE_INSTRUMENTS.has(track.instrumentId)
       const notes = supportsGlide
-        ? [...track.notes].sort((a, b) => a.startBeat - b.startBeat || a.pitch - b.pitch)
-        : track.notes
+        ? [...performed].sort((a, b) => a.startBeat - b.startBeat || a.pitch - b.pitch)
+        : performed
       let prevNote: Note | undefined
       for (const note of notes) {
         const glideFromPitch = supportsGlide
@@ -85,8 +79,7 @@ function collect(
         prevNote = note
         if (note.startBeat < windowStart || note.startBeat >= windowEnd) continue
         const beat = loopStart + note.startBeat
-        // Swing delays the start only; the note still ends where it was drawn to end.
-        const time = origin + (beat + swingOffset(note.startBeat, project.swing)) * secondsPerBeat
+        const time = origin + beat * secondsPerBeat
         events.push({
           key: `${loop}:${track.id}:${note.pitch}:${note.startBeat}`,
           trackId: track.id,

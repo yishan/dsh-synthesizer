@@ -1,14 +1,18 @@
 /** In-memory project shared by the editor page and the sidebar transport. */
 import {
   BEATS_PER_BAR,
+  DEFAULT_ARP,
+  type Arpeggiator,
   clipToBars,
   coerceProject,
   createDefaultProject,
   createProjectId,
+  isBuiltinId,
   MAX_BARS,
   MAX_NOTES_PER_TRACK,
   MAX_SWING,
   MAX_TRACKS,
+  MELODIC_IDS,
   removeNoteAt,
   sanitizeProject,
   toggleCell,
@@ -80,7 +84,29 @@ const UNDO_LIMIT = 50
 const DEFAULT_SCALE_ROOT = 9
 const DEFAULT_SCALE_ID = 'minor'
 
-const INSTRUMENT_CYCLE = ['lead', 'bass', 'pad', 'keys', 'acid', 'pluck', 'chip', 'bell', 'drums'] as const
+const INSTRUMENT_CYCLE = [...MELODIC_IDS, 'drums'] as const
+
+export function missingVoices(project: Project): string[] {
+  return project.tracks.filter(track => !isBuiltinId(track.instrumentId))
+    .map(track => `${track.name} (${track.instrumentId})`)
+}
+
+type ConfirmReplacement = (tracks: string[]) => boolean
+
+function prepareForSave(project: Project, confirmReplacement?: ConfirmReplacement): Project | null {
+  const missing = missingVoices(project)
+  if (!missing.length) return project
+  if (!confirmReplacement) throw new Error('unknown_instrument')
+  if (!confirmReplacement(missing)) return null
+  return withPluckReplacements(project)
+}
+
+function withPluckReplacements(project: Project): Project {
+  return {
+    ...project,
+    tracks: project.tracks.map(track => isBuiltinId(track.instrumentId) ? track : { ...track, instrumentId: 'pluck' }),
+  }
+}
 
 /** True when the track's name is the automatic one for its instrument, with or without a counter. */
 function hasAutoName(track: Track): boolean {
@@ -304,6 +330,14 @@ export class ProjectClient {
         return updated
       }),
     }, `track:${trackId}:${Object.keys(patch).join(',')}`)
+  }
+
+  updateArp(trackId: string, patch: Partial<Arpeggiator>): void {
+    const track = this.state.project.tracks.find(item => item.id === trackId)
+    if (!track || track.instrumentId === 'drums') return
+    this.mapTrack(trackId, current => ({
+      ...current, arp: { ...(current.arp ?? DEFAULT_ARP), ...patch },
+    }), patch.gate !== undefined ? `arp-gate:${trackId}` : undefined)
   }
 
   updateTrackSynth(trackId: string, synthPatch: Partial<SynthPatch>): void {
@@ -545,8 +579,22 @@ export class ProjectClient {
     this.scheduleSave()
   }
 
-  async newProject(blank = false): Promise<void> {
+  /** Keep unresolved edits on screen. Merely opening a legacy project must not trap the user. */
+  private async flushBeforeSwitch(): Promise<void> {
+    if (missingVoices(this.state.project).length > 0) {
+      if (this.timer !== undefined || this.state.saveFailed) throw new Error('unknown_instrument')
+      return
+    }
     await this.flush()
+    if (this.state.saveFailed) throw new Error(this.state.error ?? 'save_failed')
+  }
+
+  replaceMissingVoices(): void {
+    if (missingVoices(this.state.project).length) this.commit(withPluckReplacements(this.state.project))
+  }
+
+  async newProject(blank = false): Promise<void> {
+    await this.flushBeforeSwitch()
     const base = blank ? createDefaultProject(createProjectId()) : createStarterProject(createProjectId())
     const created = await saveProject({ ...base, name: uniqueName(base.name, this.names()) })
     this.replaceProject(created, summaryOf(created, this.state.projects), false, true)
@@ -554,14 +602,15 @@ export class ProjectClient {
 
   async selectProject(id: string): Promise<void> {
     if (id === this.state.project.id) return
-    await this.flush()
+    await this.flushBeforeSwitch()
     const project = await readProject(id)
     this.replaceProject(project, this.state.projects, false)
   }
 
   /** Copy a project under a new id and name, and open the copy. */
   async duplicateProject(id: string): Promise<void> {
-    const source = await this.exportProject(id)
+    await this.flushBeforeSwitch()
+    const source = id === this.state.project.id ? this.state.project : await readProject(id)
     const copy = await saveProject({
       ...source,
       id: createProjectId(),
@@ -590,15 +639,17 @@ export class ProjectClient {
   /** The full document of a project, with any pending edit saved first. */
   async exportProject(id: string): Promise<Project> {
     if (id !== this.state.project.id) return readProject(id)
-    await this.flush()
+    if (!missingVoices(this.state.project).length) await this.flush()
     return this.state.project
   }
 
   /** Add a project from an exported file. It always gets a new id, so nothing is overwritten. */
-  async importProject(raw: unknown): Promise<void> {
-    const project = coerceProject(raw)
-    if (project === null) throw new Error('invalid_import')
-    await this.flush()
+  async importProject(raw: unknown, confirmReplacement?: ConfirmReplacement): Promise<void> {
+    const imported = coerceProject(raw)
+    if (imported === null) throw new Error('invalid_import')
+    const project = prepareForSave(imported, confirmReplacement)
+    if (!project) return
+    await this.flushBeforeSwitch()
     const created = await saveProject({ ...project, name: uniqueName(project.name, this.names()) })
     this.replaceProject(created, summaryOf(created, this.state.projects), false)
   }
@@ -607,6 +658,10 @@ export class ProjectClient {
   async removeProject(id: string = this.state.project.id): Promise<void> {
     const wasOpen = id === this.state.project.id
     const doomed = await this.exportProject(id)
+    if (wasOpen && this.timer !== undefined) {
+      clearTimeout(this.timer)
+      this.timer = undefined
+    }
     await deleteProject(id)
     clearViewState(id)
     this.deleted = { project: doomed, wasOpen }
@@ -625,11 +680,13 @@ export class ProjectClient {
     this.replaceProject(next, projects, false)
   }
 
-  async restoreDeleted(): Promise<void> {
+  async restoreDeleted(confirmReplacement?: ConfirmReplacement): Promise<void> {
     const entry = this.deleted
     if (entry === undefined) return
-    await this.flush()
-    const saved = await saveProject(entry.project)
+    const restored = prepareForSave(entry.project, confirmReplacement)
+    if (!restored) return
+    if (entry.wasOpen) await this.flushBeforeSwitch()
+    const saved = await saveProject(restored)
     this.deleted = undefined
     this.state = { ...this.state, lastDeleted: null }
     if (entry.wasOpen) {
@@ -750,7 +807,7 @@ export class ProjectClient {
       this.scheduleSave()
       return
     }
-    await this.flush()
+    await this.flushBeforeSwitch()
     const built = build(createProjectId())
     const created = await saveProject({ ...built, name: uniqueName(built.name, this.names()) })
     this.replaceProject(created, summaryOf(created, this.state.projects), false, true)
@@ -794,7 +851,7 @@ export class ProjectClient {
       const targetId = sync.lastToolProjectId
       const targetName = sync.lastToolProjectName ?? targetId
       const hasPendingLocalWork = this.timer !== undefined || this.state.saving || this.state.saveFailed
-      if (!hasPendingLocalWork || this.state.project.id === targetId) {
+      if (!hasPendingLocalWork || (this.state.project.id === targetId && !missingVoices(this.state.project).length)) {
         const loaded = await readProject(targetId)
         this.state = { ...this.state, pendingToolProject: null }
         this.replaceProject(loaded, projects, false)
@@ -816,9 +873,9 @@ export class ProjectClient {
   async acceptPendingToolProject(): Promise<void> {
     const pending = this.state.pendingToolProject
     if (pending === null) return
+    await this.selectProject(pending.id)
     this.state = { ...this.state, pendingToolProject: null }
     this.emit()
-    await this.selectProject(pending.id)
   }
 
   dismissPendingToolProject(): void {

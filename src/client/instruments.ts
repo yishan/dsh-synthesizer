@@ -3,6 +3,10 @@
  * `sample` is a slot another instrument can register later without changing project JSON.
  */
 import {
+  BUILTIN_IDS,
+  canonicalInstrumentId,
+  isTrackAudible,
+  type BuiltinId,
   DRUM_CLAP,
   DRUM_CYMBAL,
   DRUM_HAT,
@@ -13,6 +17,7 @@ import {
   DRUM_TOM_LOW,
   type LfoTarget,
   type SynthPatch,
+  type Track,
 } from '../model.ts'
 import { t, type MessageKey } from './i18n.ts'
 
@@ -130,7 +135,7 @@ export function drumKitDescription(kit: { id: string; description: string }): st
 }
 
 export function defaultTrackName(instrumentId: string): string {
-  const key = TRACK_NAME_KEYS[instrumentId]
+  const key = Object.hasOwn(TRACK_NAME_KEYS, instrumentId) ? TRACK_NAME_KEYS[instrumentId] : undefined
   return key !== undefined ? t(key) : t('track.default')
 }
 
@@ -262,7 +267,8 @@ export const DEFAULT_SYNTH_PATCHES: Record<string, SynthPatch> = {
 
 export function resolveSynthPatch(instrumentId: string, custom?: SynthPatch): SynthPatch {
   if (custom !== undefined) return custom
-  return DEFAULT_SYNTH_PATCHES[instrumentId] ?? DEFAULT_SYNTH_PATCHES.lead!
+  const id = canonicalInstrumentId(instrumentId)
+  return Object.hasOwn(DEFAULT_SYNTH_PATCHES, id) ? DEFAULT_SYNTH_PATCHES[id]! : DEFAULT_SYNTH_PATCHES.lead!
 }
 
 const registry = new Map<string, Instrument>()
@@ -279,8 +285,17 @@ export function unregisterInstrument(id: string): void {
   registry.delete(id)
 }
 
+export function hasInstrument(id: string): boolean {
+  return registry.has(canonicalInstrumentId(id))
+}
+
+// A missing solo track must not suppress every playable track.
+export function isPlayableTrack(track: Track, tracks: readonly Track[]): boolean {
+  return isTrackAudible(track, tracks, hasInstrument)
+}
+
 export function getInstrument(id: string): Instrument {
-  const found = registry.get(id)
+  const found = registry.get(canonicalInstrumentId(id))
   if (found === undefined) throw new Error(`unknown_instrument:${id}`)
   return found
 }
@@ -338,10 +353,12 @@ function getDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   const cached = driveCurves.get(key)
   if (cached !== undefined) return cached
   const k = (key / 20) * 36
-  const samples = 256
+  // Include both endpoints and an exact zero. Otherwise every pre-scheduled
+  // shaper emits DC while its oscillator is silent, accumulating in dense scores.
+  const samples = 257
   const curve = new Float32Array(new ArrayBuffer(samples * 4))
   for (let i = 0; i < samples; i += 1) {
-    const x = (i * 2) / samples - 1
+    const x = (i * 2) / (samples - 1) - 1
     curve[i] = k === 0 ? x : ((1 + k / 12) * x) / (1 + (k / 12) * Math.abs(x))
   }
   driveCurves.set(key, curve)
@@ -857,7 +874,7 @@ function playDrum(
   }
 }
 
-export type BuiltinId = 'lead' | 'bass' | 'pad' | 'keys' | 'acid' | 'pluck' | 'chip' | 'bell' | 'drums'
+export type { BuiltinId } from '../model.ts'
 
 function playBuiltin(
   id: BuiltinId,
@@ -940,6 +957,6 @@ function builtin(id: BuiltinId): Instrument {
   }
 }
 
-for (const id of ['lead', 'bass', 'pad', 'keys', 'drums', 'acid', 'pluck', 'chip', 'bell'] as const) {
+for (const id of BUILTIN_IDS) {
   registerInstrument(builtin(id))
 }

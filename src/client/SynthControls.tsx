@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DRUM_PITCHES, type SynthPatch, type SynthWaveform, type Track } from '../model.ts'
+import { DRUM_PITCHES, MELODIC_IDS, type SynthPatch, type SynthWaveform, type Track } from '../model.ts'
 import { getEngine } from './engine.ts'
 import { t, useLocale, type MessageKey } from './i18n.ts'
 import {
@@ -13,6 +13,7 @@ import {
   resolveSynthPatch,
 } from './instruments.ts'
 import { isPreset, presetDescription, presetLabel, presetsFor } from './presets.ts'
+import { ArpControls, ArpSwitch } from './ArpControls.tsx'
 import { PatchGraph } from './PatchGraph.tsx'
 import { Icon } from './icons.tsx'
 import { getProjectStore } from './project-store.ts'
@@ -43,8 +44,6 @@ const LFO_CHOICES: ReadonlyArray<{ id: 'off' | 'pitch' | 'filter' | 'amp'; label
   { id: 'filter', labelKey: 'synth.lfo.filter', hintKey: 'synth.lfo.filterHint' },
   { id: 'amp', labelKey: 'synth.lfo.amp', hintKey: 'synth.lfo.ampHint' },
 ]
-
-const MELODIC_INSTRUMENTS = ['lead', 'bass', 'pad', 'keys', 'acid', 'pluck', 'chip', 'bell'] as const
 
 /** Convert cutoff (80..12000Hz) to perceptual 0..100 Brightness macro. */
 function cutoffToBrightness(cutoff: number): number {
@@ -143,7 +142,7 @@ export function SynthControls({ track, playing }: { track: Track; playing: boole
         <div className="dsyn-line" role="group" aria-label={t('synth.instrument')}>
           <span className="dsyn-label">{t('synth.instrument')}</span>
           <div className="dsyn-seg" role="tablist">
-            {MELODIC_INSTRUMENTS.map((id) => (
+            {MELODIC_IDS.map((id) => (
               <button
                 key={id}
                 type="button"
@@ -207,7 +206,10 @@ export function SynthControls({ track, playing }: { track: Track; playing: boole
         >
           {t('synth.modified')}
         </span>
+        <ArpSwitch track={track} />
       </div>
+
+      {track.arp?.enabled && <ArpControls track={track} playing={playing} swing={state.project.swing} />}
 
       <div className="dsyn-macros">
         <Param macro label={t('synth.brightness')} hint={t('synth.brightnessHint')} value={brightness} min={0} max={100} step={1} unit="%"

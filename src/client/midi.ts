@@ -4,7 +4,7 @@
  * channel 10; their pitches already follow the General MIDI drum map.
  */
 import { BEATS_PER_BAR, type Project } from '../model.ts'
-import { swingOffset } from './scheduler.ts'
+import { performedNotes } from './arpeggiator.ts'
 
 export const MIDI_PPQ = 480
 const DRUM_CHANNEL = 9
@@ -80,8 +80,8 @@ export function projectToMidi(project: Project): Uint8Array<ArrayBuffer> {
       nextChannel += 1
     }
     const events: TimedEvent[] = [{ tick: 0, order: 0, bytes: text(0x03, track.name) }]
-    for (const note of track.notes) {
-      const on = Math.round((note.startBeat + swingOffset(note.startBeat, project.swing)) * MIDI_PPQ)
+    for (const note of performedNotes(track, project.swing)) {
+      const on = Math.round(note.startBeat * MIDI_PPQ)
       const off = Math.max(on + 1, Math.round((note.startBeat + note.durationBeats) * MIDI_PPQ))
       events.push({ tick: on, order: 2, bytes: [0x90 | channel, note.pitch, note.velocity] })
       events.push({ tick: off, order: 1, bytes: [0x80 | channel, note.pitch, 0] })

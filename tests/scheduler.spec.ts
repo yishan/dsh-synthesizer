@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createDefaultProject, type Note, type Project, type Track } from '../src/schema.ts'
-import { registerInstrument, unregisterInstrument, type Instrument } from '../src/client/instruments.ts'
+import { getInstrument, registerInstrument, unregisterInstrument, type Instrument } from '../src/client/instruments.ts'
 import { advanceScheduler, initialSchedulerState, playEvents, swingOffset, type ScheduleEvent } from '../src/client/scheduler.ts'
 
 const note: Note = { pitch: 60, startBeat: 0, durationBeats: 0.25, velocity: 100 }
@@ -39,6 +39,23 @@ describe('scheduler', () => {
     expect(looped.events).toHaveLength(1)
     expect(looped.events[0]?.time).toBeCloseTo(12)
     expect(looped.events[0]?.key.startsWith('1:')).toBe(true)
+  })
+
+  it('plays arp as pluck and skips unavailable instruments even when soloed', () => {
+    expect(getInstrument('arp')).toBe(getInstrument('pluck'))
+    const project = withTracks('legacy', [
+      { ...track('lost', 'unknown', [note]), solo: true },
+      track('arp', 'arp', [note]),
+      track('bass', 'bass', [note]),
+      track('muted', 'lead', [note], true),
+    ])
+    const scheduledIds = () => advanceScheduler(initialSchedulerState(0, project), 0, 0.1, project, true)
+      .events.map(event => event.trackId)
+    expect(scheduledIds()).toEqual(['arp', 'bass'])
+    project.tracks[2].solo = true
+    expect(scheduledIds()).toEqual(['bass'])
+    project.tracks[0].solo = project.tracks[2].solo = false
+    expect(scheduledIds()).toEqual(['arp', 'bass'])
   })
 
   it('plays a sample instrument through the same scheduler and rejects an unknown id', () => {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Project } from '../src/schema.ts'
-import { isTrackAudible } from '../src/model.ts'
+import { createDefaultProject, isTrackAudible } from '../src/model.ts'
 import { saveProject } from '../src/client/api.ts'
 import { DEFAULT_SYNTH_PATCHES } from '../src/client/instruments.ts'
 import {
@@ -16,7 +16,7 @@ import {
   snapNotesToScale,
   SONG_PRESETS,
 } from '../src/client/presets.ts'
-import { ProjectClient } from '../src/client/project-store.ts'
+import { missingVoices, ProjectClient } from '../src/client/project-store.ts'
 
 /** Minimal in-memory localStorage. */
 function installStorage(): Map<string, string> {
@@ -77,6 +77,135 @@ describe('project client', () => {
   afterEach(() => {
     vi.useRealTimers()
     vi.unstubAllGlobals()
+  })
+
+  it('saves and undoes arpeggiator changes independently from instrument and source notes', async () => {
+    const host = installHost()
+    const project = createDefaultProject('arp-settings')
+    host.saved.set(project.id, project)
+    const client = new ProjectClient()
+    await client.hydrate()
+    client.updateArp('drums', { enabled: true })
+    expect(client.getState().canUndo).toBe(false)
+    client.updateArp('keys', { enabled: true, direction: 'upDown', rate: 32, octaves: 2 })
+    client.updateArp('keys', { gate: 54 })
+    client.updateArp('keys', { gate: 35 })
+    client.undo()
+    expect(client.getState().project.tracks[2].arp?.gate).toBe(65)
+    client.updateTrack('keys', { instrumentId: 'bell' })
+    client.updateArp('keys', { enabled: false })
+    await client.flush()
+    const other = new ProjectClient()
+    await other.hydrate()
+    expect(other.getState().project.tracks[2]).toMatchObject({
+      instrumentId: 'bell', notes: [], arp: { enabled: false, direction: 'upDown', rate: 32, octaves: 2, gate: 65 },
+    })
+    other.updateTrack('keys', { instrumentId: 'drums' })
+    expect(other.getState().project.tracks[2].arp).toBeUndefined()
+  })
+
+  it('never falls back to a stripped legacy payload on failed arpeggiator saves', async () => {
+    const host = installHost({ strictV1: true })
+    const project = createDefaultProject('old-host')
+    project.tracks[2].synth = DEFAULT_SYNTH_PATCHES.keys
+    host.saved.set(project.id, project)
+    const client = new ProjectClient()
+    await client.hydrate()
+    client.updateArp('keys', { enabled: true })
+    await client.flush()
+    expect(host.posts).toHaveLength(1)
+    expect(client.getState().error).toBe('arp_save_failed')
+    expect(client.getState().saveFailed).toBe(true)
+    expect(client.getState().project.tracks[2].arp?.enabled).toBe(true)
+    expect(host.saved.get(project.id)?.tracks[2].arp).toBeUndefined()
+  })
+
+  it('distinguishes network failures from project and instrument errors', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch') })
+    const client = new ProjectClient()
+    await client.hydrate()
+    expect(client.getState().error).toBe('host_unreachable')
+    vi.stubGlobal('fetch', async () => Response.json({ ok: false, error: 'invalid_project' }, { status: 400 }))
+    await client.hydrate()
+    expect(client.getState().error).toBe('invalid_project')
+  })
+
+  it('opens arp from an older host and preserves the notes and custom synth through import', async () => {
+    const host = installHost()
+    const project = createDefaultProject('arp-old')
+    const voice = project.tracks[1]
+    voice.instrumentId = 'arp'
+    voice.synth = { ...DEFAULT_SYNTH_PATCHES.pluck!, cutoff: 712 }
+    voice.notes = [{ pitch: 67, startBeat: 1, durationBeats: 0.25, velocity: 101 }]
+    host.saved.set(project.id, project)
+    const client = new ProjectClient()
+    await client.hydrate()
+    expect(client.getState().project.tracks[1]).toEqual({ ...voice, instrumentId: 'pluck' })
+    expect(host.posts).toHaveLength(0)
+    await client.importProject(project)
+    expect(client.getState().project.tracks[1]).toEqual({ ...voice, instrumentId: 'pluck' })
+    expect(host.posts.every(p => p.tracks[1].instrumentId === 'pluck')).toBe(true)
+  })
+
+  it('keeps unsupported edits local, repairs only affected tracks and supports undo', async () => {
+    const host = installHost()
+    const project = createDefaultProject('unavailable')
+    project.tracks[1].instrumentId = 'old-bass'
+    project.tracks[2].instrumentId = 'old-keys'
+    project.tracks[2].synth = { ...DEFAULT_SYNTH_PATCHES.keys!, cutoff: 1300 }
+    project.tracks[2].notes = [{ pitch: 69, startBeat: 0, durationBeats: 1, velocity: 90 }]
+    host.saved.set(project.id, project)
+    const client = new ProjectClient()
+    await client.hydrate()
+    expect(missingVoices(client.getState().project)).toEqual(['贝斯 (old-bass)', '键盘 (old-keys)'])
+    client.setBpm(94)
+    await vi.advanceTimersByTimeAsync(600)
+    expect(client.getState().error).toBe('unknown_instrument')
+    await expect(client.newProject()).rejects.toThrow('unknown_instrument')
+    expect(host.posts).toHaveLength(0)
+    expect(client.getState().project.bpm).toBe(94)
+    client.replaceMissingVoices()
+    expect(missingVoices(client.getState().project)).toEqual([])
+    client.undo()
+    expect(missingVoices(client.getState().project)).toHaveLength(2)
+    client.replaceMissingVoices()
+    await vi.advanceTimersByTimeAsync(600)
+    expect(client.getState().saveFailed).toBe(false)
+    expect(host.posts).toHaveLength(1)
+    expect(host.posts[0]).toEqual({
+      ...project, bpm: 94,
+      tracks: project.tracks.map((track, i) => i === 1 || i === 2 ? { ...track, instrumentId: 'pluck' } : track),
+    })
+  })
+
+  it('can restore a deleted legacy project with an explicitly accepted replacement', async () => {
+    const host = installHost()
+    const project = createDefaultProject('old')
+    project.tracks[1].instrumentId = 'old-voice'
+    host.saved.set(project.id, project)
+    const client = new ProjectClient()
+    await client.hydrate()
+    await client.removeProject()
+    await client.restoreDeleted(() => false)
+    expect(host.saved.has(project.id)).toBe(false)
+    await client.restoreDeleted(() => true)
+    expect(host.saved.get(project.id)?.tracks[1].instrumentId).toBe('pluck')
+  })
+
+  it('asks before replacing an unsupported import and keeps the source intact', async () => {
+    const host = installHost()
+    const client = new ProjectClient()
+    await client.hydrate()
+    const project = createDefaultProject('to-import')
+    project.tracks[3].instrumentId = 'lost'
+    const original = client.getState().project
+    await client.importProject(project, () => false)
+    expect(client.getState().project).toBe(original)
+    expect(host.saved.size).toBe(1)
+    await client.importProject(project, tracks => tracks[0].includes('lost'))
+    expect(client.getState().project.tracks[3].instrumentId).toBe('pluck')
+    expect(project.tracks[3].instrumentId).toBe('lost')
+    expect(host.saved.size).toBe(2)
   })
 
   it('stores synth patches in the project, and falls back for a Host that rejects them', async () => {

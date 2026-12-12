@@ -56,7 +56,7 @@ const zhCN = {
   'transport.groupAria': '合成器播放控制',
 
   // Errors
-  'err.invalid_project': '工程数据格式有误，已自动校正参数范围',
+  'err.invalid_project': '工程数据格式有误，请检查工程文件',
   'err.invalid_id': '工程编号无效',
   'err.invalid_json': '工程数据不是有效 JSON',
   'err.not_found': '找不到该工程',
@@ -68,7 +68,7 @@ const zhCN = {
   'err.invalid_import': '这个文件不是合成器工程，无法导入',
   'err.render_unavailable': '当前环境不支持离线渲染音频',
   'err.hostHttp': 'DSH 宿主返回了错误（HTTP {status}）。请确认合成器插件已在当前 profile 中启用',
-  'err.hostUnreachable': '无法连接到 DSH 宿主，请稍后重试（{code}）',
+  'err.hostUnreachable': '无法连接到 DSH 宿主，请稍后重试',
 
   // Editor
   'editor.loadFailed': '没能读取工程',
@@ -225,6 +225,18 @@ const zhCN = {
   'synth.auditionDrumGroup': '鼓组试听',
   'synth.auditionItem': '试听{name}',
   'synth.auditionHoldTitle': '按住试听当前音色',
+  'arp.name': '琶音器',
+  'arp.direction': '方向',
+  'arp.up': '上行',
+  'arp.down': '下行',
+  'arp.upDown': '往返',
+  'arp.random': '随机',
+  'arp.rate': '速率',
+  'arp.octaves': '八度',
+  'arp.gate': '时值',
+  'arp.empty': '在钢琴卷帘画出和弦，或按住多个琴键试听。',
+  'arp.bar': '第 {n} 小节',
+  'arp.save': '琶音设置未保存，请确认宿主已更新合成器插件。',
   'synth.instrument': '乐器',
   'synth.preset': '音色',
   'synth.presetGroup': '音色预设',
@@ -325,7 +337,15 @@ const zhCN = {
 
   // Engine & Store
   'err.webAudioUnavailable': 'Web Audio 不可用',
-  'err.unknownInstrument': '未知音色 {id}',
+  'err.unknownInstrument': '工程含未知音色，请先替换再保存',
+  'err.playbackFailed': '音色「{id}」播放失败',
+  'err.operationFailed': '操作失败（{code}）',
+  'err.projectFailed': '宿主无法处理工程，请稍后重试',
+  'editor.missingVoices': '音轨 {tracks} 的音色不可用，已跳过播放。替换后即可保存。',
+  'editor.replaceVoices': '换成拨弦',
+  'editor.unsavedVoice': '待替换音色',
+  'project.repairRestore': '音轨 {tracks} 的音色不可用。要换成拨弦并恢复工程吗？',
+  'project.repairImport': '音轨 {tracks} 的音色不可用。要在导入的副本中换成拨弦吗？',
   'project.copyName': '{name} 副本',
 
   // Instruments & Drums
@@ -529,7 +549,7 @@ const en: Record<MessageKey, string> = {
   'transport.groupAria': 'Synthesizer transport controls',
 
   // Errors
-  'err.invalid_project': 'Invalid project format; parameters were clamped automatically',
+  'err.invalid_project': 'Invalid project data. Check the project file.',
   'err.invalid_id': 'Invalid project ID',
   'err.invalid_json': 'Project data is not valid JSON',
   'err.not_found': 'Project not found',
@@ -541,7 +561,7 @@ const en: Record<MessageKey, string> = {
   'err.invalid_import': 'This file is not a valid synthesizer project',
   'err.render_unavailable': 'Offline audio rendering is unavailable in this environment',
   'err.hostHttp': 'DSH Host returned an error (HTTP {status}). Ensure the synthesizer plugin is enabled in this profile',
-  'err.hostUnreachable': 'Unable to reach DSH Host, please try again ({code})',
+  'err.hostUnreachable': 'Unable to reach DSH Host. Please try again.',
 
   // Editor
   'editor.loadFailed': 'Could not load project',
@@ -698,6 +718,18 @@ const en: Record<MessageKey, string> = {
   'synth.auditionDrumGroup': 'Kit preview',
   'synth.auditionItem': 'Preview {name}',
   'synth.auditionHoldTitle': 'Hold to preview current patch',
+  'arp.name': 'Arpeggiator',
+  'arp.direction': 'Direction',
+  'arp.up': 'Up',
+  'arp.down': 'Down',
+  'arp.upDown': 'Up/down',
+  'arp.random': 'Random',
+  'arp.rate': 'Rate',
+  'arp.octaves': 'Octaves',
+  'arp.gate': 'Gate',
+  'arp.empty': 'Draw a chord in the piano roll or hold multiple keys to audition.',
+  'arp.bar': 'Bar {n}',
+  'arp.save': 'Arpeggiator settings were not saved. Check that the host has the updated plugin.',
   'synth.instrument': 'Inst',
   'synth.preset': 'Patch',
   'synth.presetGroup': 'Sound presets',
@@ -798,7 +830,15 @@ const en: Record<MessageKey, string> = {
 
   // Engine & Store
   'err.webAudioUnavailable': 'Web Audio is unavailable',
-  'err.unknownInstrument': 'Unknown instrument {id}',
+  'err.unknownInstrument': 'Replace unknown instruments before saving the project.',
+  'err.playbackFailed': 'Cannot play instrument “{id}”.',
+  'err.operationFailed': 'Operation failed ({code})',
+  'err.projectFailed': 'The host could not process the project. Please try again.',
+  'editor.missingVoices': 'Skipped tracks with unknown instruments {tracks}. Replace them to save.',
+  'editor.replaceVoices': 'Replace with Pluck',
+  'editor.unsavedVoice': 'Pending replacement',
+  'project.repairRestore': 'Tracks with unknown instruments {tracks}. Replace them with Pluck and restore the project?',
+  'project.repairImport': 'Tracks with unknown instruments {tracks}. Replace them with Pluck in the imported copy?',
   'project.copyName': '{name} Copy',
 
   // Instruments & Drums

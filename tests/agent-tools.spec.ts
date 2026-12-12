@@ -5,11 +5,13 @@ import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { registerAgentTools, registerPromptSection, registerSlashCommands } from '../src/agent-tools.ts'
+import { listInstruments } from '../src/client/instruments.ts'
 import { ProjectStore } from '../src/store.ts'
 import { SyncTracker } from '../src/sync.ts'
 
 interface RegisteredTool {
   name: string
+  parameters: Record<string, unknown>
   execute: (args: unknown, exec: { signal: AbortSignal }) => Promise<unknown>
 }
 
@@ -155,6 +157,62 @@ describe('agent tools & prompt integration', () => {
 
     // Rejects empty tracks
     await expect(saveTool.execute({ name: 'Empty', tracks: [] }, { signal })).rejects.toThrow(/tracks/)
+  })
+
+  it('keeps both tool schemas and the prompt in sync with playback and rejects unknown ids before saving', async () => {
+    const { store, tracker } = makeStore()
+    const tools = new Map<string, RegisteredTool>()
+    let prompt = ''
+    const ctx = {
+      get: () => ({
+        register(tool: RegisteredTool) { tools.set(tool.name, tool) },
+        section(section: { text: string }) { prompt = section.text },
+      }),
+      effect(fn: () => void) { fn() },
+    } as unknown as Context
+    registerAgentTools(ctx, store, tracker)
+    registerPromptSection(ctx)
+    const save = tools.get('synthesizer_save_project')!
+    const update = tools.get('synthesizer_update_track')!
+    const ids = listInstruments().map(i => i.id)
+    const voice = { instrumentId: { enum: ids } }
+    expect(save.parameters).toMatchObject({ properties: { tracks: { items: { properties: voice } } } })
+    expect(update.parameters).toMatchObject({ properties: voice })
+    for (const id of ids) expect(prompt).toContain('`' + id + '`')
+    expect(prompt).not.toContain('`arp`')
+    const exec = { signal: new AbortController().signal }
+    const legacy = { id: 'voice', name: 'Arp', instrumentId: 'arp', notes: [] }
+    await save.execute({ id: 'song', name: 'Test', tracks: [legacy] }, exec)
+    expect(store.read('song').tracks[0].instrumentId).toBe('pluck')
+    const invalid = { ...legacy, instrumentId: 'unregistered' }
+    await expect(save.execute({ id: 'song', tracks: [invalid] }, exec)).rejects.toThrow('unknown_instrument')
+    await expect(update.execute({ projectId: 'song', trackId: 'voice', instrumentId: 'bad/id' }, exec))
+      .rejects.toThrow('unknown_instrument')
+    expect(store.read('song').tracks[0].instrumentId).toBe('pluck')
+    expect(tracker.snapshot().revision).toBe(1)
+  })
+
+  it('saves held chords and changes individual arp settings without replacing the others', async () => {
+    const { store, tracker } = makeStore()
+    const tools = new Map<string, RegisteredTool>()
+    const ctx = {
+      get: () => ({ register(tool: RegisteredTool) { tools.set(tool.name, tool) } }),
+      effect(fn: () => void) { fn() },
+    } as unknown as Context
+    registerAgentTools(ctx, store, tracker)
+    const exec = { signal: new AbortController().signal }
+    const notes = [48, 52, 55].map(pitch => ({ pitch, velocity: 88, startBeat: 0, durationBeats: 4 }))
+    await tools.get('synthesizer_save_project')!.execute({
+      id: 'flow', name: 'Flow', tracks: [{ id: 'a', name: 'Keys', instrumentId: 'keys', notes,
+        arp: { enabled: true, direction: 'down', octaves: 3 } }],
+    }, exec)
+    const update = tools.get('synthesizer_update_track')!
+    await update.execute({ projectId: 'flow', trackId: 'a', arp: { rate: 8 } }, exec)
+    await update.execute({ projectId: 'flow', trackId: 'a', pan: 0.2 }, exec)
+    await expect(update.execute({ projectId: 'flow', trackId: 'a', arp: { gate: 101 } }, exec)).rejects.toThrow()
+    expect(store.read('flow').tracks[0]).toMatchObject({
+      notes, pan: 0.2, arp: { enabled: true, rate: 8, direction: 'down', gate: 65, octaves: 3 },
+    })
   })
 
   it('registers /synth slash command and supports prompt followup, list, groove, and help', async () => {

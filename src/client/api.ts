@@ -1,5 +1,5 @@
 /** Browser fetch helpers for the authenticated project routes. */
-import { coerceSynthPatch, sanitizeProject, type Project, type SynthPatch } from '../model.ts'
+import { coerceSynthPatch, isBuiltinId, sanitizeProject, type Project, type SynthPatch } from '../model.ts'
 
 export interface ProjectSummary {
   id: string
@@ -110,9 +110,17 @@ function legacyWire(project: Project): Project {
 /** A request the browser may finish after the page is gone has a small body budget. */
 const KEEPALIVE_MAX_BYTES = 60_000
 
+async function hostFetch(url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, init)
+  } catch {
+    throw new Error('host_unreachable')
+  }
+}
+
 async function postProject(project: Project, keepalive: boolean): Promise<Project> {
   const payload = JSON.stringify(project)
-  const body = await readBody<ProjectBody>(await fetch('/api/dsh-synthesizer/projects', {
+  const body = await readBody<ProjectBody>(await hostFetch('/api/dsh-synthesizer/projects', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: payload,
@@ -136,7 +144,7 @@ async function readBody<T extends { ok?: boolean; error?: string }>(response: Re
 }
 
 export async function listProjectsWithSync(): Promise<{ projects: ProjectSummary[]; sync: SyncInfo | null }> {
-  const body = await readBody<ListBody>(await fetch('/api/dsh-synthesizer/projects', { cache: 'no-store' }))
+  const body = await readBody<ListBody>(await hostFetch('/api/dsh-synthesizer/projects', { cache: 'no-store' }))
   return {
     projects: body.projects ?? [],
     sync: body.sync ?? null,
@@ -150,7 +158,7 @@ export async function listProjects(): Promise<ProjectSummary[]> {
 
 export async function readProject(id: string): Promise<Project> {
   const query = new URLSearchParams({ id })
-  const body = await readBody<ProjectBody>(await fetch(`/api/dsh-synthesizer/projects?${query.toString()}`, { cache: 'no-store' }))
+  const body = await readBody<ProjectBody>(await hostFetch(`/api/dsh-synthesizer/projects?${query.toString()}`, { cache: 'no-store' }))
   if (body.project === undefined) throw new Error('invalid_project')
   const patches = loadLocalSynthPatches(body.project.id)
   return mergeSynthPatches(body.project, patches)
@@ -170,11 +178,17 @@ export async function readProject(id: string): Promise<Project> {
  */
 export async function saveProject(project: Project, options: { keepalive?: boolean } = {}): Promise<Project> {
   const clean = sanitizeProject(project)
+  // Reject before modifying the local patch cache or retrying with the legacy wire format.
+  if (clean.tracks.some(track => !isBuiltinId(track.instrumentId))) throw new Error('unknown_instrument')
   const patches = saveLocalSynthPatches(clean)
   const keepalive = options.keepalive === true
   try {
     return await postProject(clean, keepalive)
   } catch (error) {
+    // An older host cannot persist the arpeggiator. Never retry with a stripped score.
+    if (clean.tracks.some(track => track.arp) && error instanceof Error && error.message === 'invalid_project') {
+      throw new Error('arp_save_failed')
+    }
     const hasNewFields = clean.scaleRoot !== undefined
       || clean.swing !== undefined
       || clean.scaleId !== undefined
@@ -203,7 +217,7 @@ export async function deleteProject(id: string): Promise<void> {
   } catch {
     /* Ignore. */
   }
-  await readBody(await fetch('/api/dsh-synthesizer/projects/delete', {
+  await readBody(await hostFetch('/api/dsh-synthesizer/projects/delete', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ id }),

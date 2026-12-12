@@ -1,21 +1,23 @@
-import { BEATS_PER_BAR, DRUM_PITCHES, isTrackAudible, STEP_BEATS, type Project } from '../model.ts'
-import { swingOffset } from './scheduler.ts'
+import { isPlayableTrack } from './instruments.ts'
+import { BEATS_PER_BAR, DRUM_PITCHES, STEP_BEATS, type Project } from '../model.ts'
+import { performedNotes } from './arpeggiator.ts'
 
 // PianoRoll lists drum pieces top to bottom. Our normalized height rises from the bottom.
 const drumHeights = new Map<number, number>(DRUM_PITCHES.map((pitch, i) => [pitch, 1 - i / (DRUM_PITCHES.length - 1)]))
 
 export type VisualMode = 'orbit' | 'arrangement' | 'landscape'
 
-/** Score events, not measured audio levels. Swing delays the attack only, just as in collect(). */
+/** Score events, not measured audio levels. Use the same performed notes as audio and MIDI. */
 export function visualScore(project: Project) {
   const beats = project.bars * BEATS_PER_BAR
   const tracks = project.tracks.map((track) => {
-    const pitches = track.notes.map(n => n.pitch)
+    const performance = performedNotes(track, project.swing)
+    const pitches = performance.map(n => n.pitch)
     const low = Math.min(...pitches)
     const high = Math.max(...pitches)
-    const notes = track.notes.map(n => ({
+    const notes = performance.map(n => ({
       pitch: n.pitch,
-      start: n.startBeat + swingOffset(n.startBeat, project.swing),
+      start: n.startBeat,
       end: Math.min(beats, n.startBeat + n.durationBeats),
       height: track.instrumentId === 'drums'
         ? drumHeights.get(n.pitch) ?? 0.5
@@ -24,7 +26,7 @@ export function visualScore(project: Project) {
     }))
     return {
       id: track.id, name: track.name, instrument: track.instrumentId,
-      audible: isTrackAudible(track, project.tracks), notes,
+      audible: isPlayableTrack(track, project.tracks), notes,
     }
   })
   return { beats, tracks }

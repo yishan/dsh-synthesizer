@@ -2,9 +2,9 @@
  * Module-level playback. The editor page can unmount without stopping the loop;
  * the sidebar transport keeps the same AudioContext.
  */
-import { isTrackAudible, STEP_BEATS, type SynthPatch } from '../model.ts'
-import { t } from './i18n.ts'
-import { resolveSynthPatch, type ScheduledNote } from './instruments.ts'
+import { STEP_BEATS, type Note, type Project, type SynthPatch, type Track } from '../model.ts'
+import { arpTiming, arpTone, arpTones, performedNotes } from './arpeggiator.ts'
+import { hasInstrument, isPlayableTrack, resolveSynthPatch, type ScheduledNote } from './instruments.ts'
 import { createMixGraph, type MixGraph } from './mix.ts'
 import { getProjectStore, type ProjectClient } from './project-store.ts'
 import {
@@ -28,7 +28,8 @@ export class Engine {
   private audio: AudioContext | undefined
   private mix: MixGraph | undefined
   private voices: LiveVoice[] = []
-  private previews = new Map<number, { voice: ScheduledNote; startedAtBeat: number | null; trackId: string }>()
+  private previews = new Map<number, { voice?: ScheduledNote; velocity: number; startedAtBeat: number | null; trackId: string }>()
+  private heldArp?: { trackId: string; next: number; step: number; timer: ReturnType<typeof setInterval>; voice?: ScheduledNote }
   private cursor: SchedulerState | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private pausedBeat = 0
@@ -39,18 +40,24 @@ export class Engine {
   private unsubscribeStore: (() => void) | undefined
 
   constructor(private readonly store: ProjectClient) {
-    this.projectId = store.getState().project.id
+    let previous = store.getState().project
+    this.projectId = previous.id
     this.unsubscribeStore = store.subscribe(() => {
-      const nextId = this.store.getState().project.id
+      const before = previous
+      const current = this.store.getState()
+      previous = current.project
+      const nextId = current.project.id
       if (nextId !== this.projectId) {
         this.projectId = nextId
-        if (this.store.getState().playing || this.timer !== undefined || this.voices.length > 0) {
+        this.reported.clear()
+        if (this.store.getState().playing || this.timer !== undefined || this.voices.length > 0 || this.previews.size > 0) {
           this.pause(true)
         } else {
           this.pausedBeat = 0
         }
         return
       }
+      if (current.playing && before !== current.project) this.syncArpSwitches(before, current.project)
       this.syncLiveVoices()
     })
   }
@@ -62,7 +69,7 @@ export class Engine {
     }
     const audio = this.ensure()
     if (audio === undefined) {
-      this.store.setError(t('err.webAudioUnavailable'))
+      this.store.setError('web_audio_unavailable')
       return
     }
     void audio.resume()
@@ -145,6 +152,7 @@ export class Engine {
   }
 
   previewDown(instrumentId: string, pitch: number, synth?: SynthPatch, velocity = 105): void {
+    if (!hasInstrument(instrumentId)) return
     const audio = this.ensure()
     if (audio === undefined) return
     void audio.resume()
@@ -156,7 +164,8 @@ export class Engine {
     const effectiveSynth = synth ?? selectedTrack?.synth
     const startedAtBeat = state.playing && state.recordArm ? this.getCurrentBeat() : null
     try {
-      const [voice] = playEvents([{
+      const arpeggiate = selectedTrack?.arp?.enabled && selectedTrack.instrumentId === instrumentId
+      const [voice] = arpeggiate ? [] : playEvents([{
         key: `preview:${pitch}`,
         trackId: 'preview',
         instrumentId,
@@ -170,12 +179,17 @@ export class Engine {
         time: audio.currentTime,
         stopTime: audio.currentTime + 8,
       }], audio, (event) => this.outputFor(event))
-      if (voice !== undefined) {
+      if (voice || arpeggiate) {
         this.previews.set(pitch, {
-          voice,
+          voice, velocity: vel,
           startedAtBeat,
           trackId: selectedTrack?.id ?? '',
         })
+      }
+      if (arpeggiate && !this.heldArp) {
+        this.heldArp = { trackId: selectedTrack.id, next: audio.currentTime, step: 0,
+          timer: setInterval(() => this.playHeldStep(), 10) }
+        this.playHeldStep()
       }
       if (startedAtBeat !== null && selectedTrack !== undefined) {
         const loopBeats = state.project.bars * state.project.beatsPerBar
@@ -196,8 +210,9 @@ export class Engine {
     const entry = this.previews.get(pitch)
     const audio = this.audio
     if (entry === undefined || audio === undefined) return
-    entry.voice.stop(audio.currentTime)
+    entry.voice?.stop(audio.currentTime)
     this.previews.delete(pitch)
+    if (this.heldArp && ![...this.previews.values()].some(p => !p.voice)) this.stopHeldArp()
     const state = this.store.getState()
     if (entry.startedAtBeat !== null && state.playing && state.recordArm && entry.trackId !== '') {
       const loopBeats = state.project.bars * state.project.beatsPerBar
@@ -214,10 +229,80 @@ export class Engine {
           pitch,
           startBeat,
           durationBeats,
-          velocity: 105,
+          velocity: entry.velocity,
         })
       }
     }
+  }
+
+  // Record the held chord via previewDown/Up, never the generated subdivisions.
+  private playHeldStep(): void {
+    const held = this.heldArp
+    const audio = this.audio
+    if (!held || !audio || held.next > audio.currentTime + 0.012) return
+    const { project, selectedTrackId } = this.store.getState()
+    const track = project.tracks.find(t => t.id === held.trackId)
+    if (!track?.arp?.enabled || selectedTrackId !== track.id || audio.state === 'closed') {
+      this.stopHeldArp()
+      return
+    }
+    const tones = arpTones(this.heldKeys(track), track.arp.octaves)
+    if (!tones.length) return this.stopHeldArp()
+    const arp = track.arp
+    const tone = arpTone(tones, arp.direction, held.step, 0)
+    const beat = held.step * 4 / arp.rate
+    const timing = arpTiming(beat, arp, project.swing ?? 0)
+    const time = Math.max(audio.currentTime, held.next)
+    const seconds = 60 / project.bpm
+    const stopTime = time + timing.durationBeats * seconds
+    held.next = time + timing.durationBeats * 100 / arp.gate * seconds
+    held.step++
+    try {
+      const [voice] = playEvents([{
+        ...tone, key: 'held', trackId: 'preview', instrumentId: track.instrumentId,
+        gain: track.gain, pan: track.pan, synth: track.synth, time, stopTime,
+      }], audio, event => this.outputFor(event))
+      held.voice = voice
+      if (this.liveListeners.size) {
+        const start = Math.floor((held.step - 1) / arp.rate) * arp.rate
+        const notes = Array.from({ length: arp.rate }, (_, i) => ({
+          ...arpTone(tones, arp.direction, i + start, 0),
+          ...arpTiming(i * 4 / arp.rate, arp, project.swing ?? 0),
+        }))
+        this.liveSequence = { notes, trackId: track.id, beat: notes[held.step - 1 - start].startBeat }
+        this.liveListeners.forEach(fn => fn())
+      }
+    } catch {
+      this.stopHeldArp()
+      this.report(track.instrumentId)
+    }
+  }
+
+  private liveSequence: { notes: Note[]; trackId: string; beat: number } | null = null
+  private liveListeners = new Set<() => void>()
+  getLiveSequence = () => this.liveSequence
+  subscribeLiveSequence = (fn: () => void) => {
+    this.liveListeners.add(fn)
+    return () => { this.liveListeners.delete(fn) }
+  }
+
+  private heldKeys(track: Track) {
+    return [...this.previews].flatMap(([pitch, entry]) =>
+      entry.trackId === track.id && !entry.voice ? [{ pitch, velocity: entry.velocity }] : [])
+  }
+
+  private stopHeldArp(): void {
+    if (!this.heldArp) return
+    clearInterval(this.heldArp.timer)
+    this.heldArp.voice?.stop(this.audio?.currentTime ?? 0)
+    this.heldArp = undefined
+    this.liveSequence = null
+    this.liveListeners.forEach(fn => fn())
+    for (const [pitch, entry] of this.previews) if (!entry.voice) this.previews.delete(pitch)
+  }
+
+  releasePreviews(): void {
+    for (const pitch of [...this.previews.keys()]) this.previewUp(pitch)
   }
 
   dispose(): void {
@@ -246,6 +331,7 @@ export class Engine {
       this.stopVoices(this.audio?.currentTime ?? 0)
     } finally {
       this.voices = []
+      this.stopHeldArp()
       this.previews.clear()
       this.cursor = undefined
       this.store.setPlaying(false)
@@ -281,18 +367,52 @@ export class Engine {
       this.signature = step.state.signature
       this.pausedBeat = 0
     }
-    for (const event of step.events) {
-      try {
-        const notes = playEvents([event], audio, (item) => this.outputFor(item), undefined, this.mix)
-        for (const note of notes) this.voices.push({ trackId: event.trackId, note, stopTime: event.stopTime })
-      } catch {
-        this.report(event.instrumentId)
-      }
-    }
+    for (const event of step.events) this.scheduleVoice(event, audio)
     const now = audio.currentTime
     this.voices = this.voices.filter((voice) => now < voice.stopTime + 0.5)
     if (this.voices.length > 512) {
       this.voices = this.voices.slice(-256)
+    }
+  }
+
+  private scheduleVoice(event: ScheduleEvent, audio: AudioContext): void {
+    try {
+      const notes = playEvents([event], audio, item => this.outputFor(item), undefined, this.mix)
+      for (const note of notes) this.voices.push({ trackId: event.trackId, note, stopTime: event.stopTime })
+    } catch {
+      this.report(event.instrumentId)
+    }
+  }
+
+  // On a mid-chord toggle, release the previous voicing and fill the already scheduled
+  // window for this track only. Neither the transport nor the other tracks restart.
+  private syncArpSwitches(before: Project, project: Project): void {
+    const audio = this.audio
+    const cursor = this.cursor
+    if (!audio || !cursor || cursor.signature !== schedulerSignature(project)) return
+    for (const track of project.tracks) {
+      const old = before.tracks.find(t => t.id === track.id)
+      if (!old || !!old.arp?.enabled === !!track.arp?.enabled || track.instrumentId === 'drums') continue
+      const now = audio.currentTime
+      this.voices = this.voices.filter(v => {
+        if (v.trackId !== track.id) return true
+        if (v.stopTime > now) v.note.stop(now)
+        return false
+      })
+      if (!isPlayableTrack(track, project.tracks)) continue
+      const spb = 60 / project.bpm
+      const loopBeats = project.bars * project.beatsPerBar
+      const offset = Math.floor((now - cursor.origin) / spb / loopBeats) * loopBeats
+      for (const note of performedNotes(track, project.swing)) {
+        const start = offset + note.startBeat
+        const stopTime = cursor.origin + (start + note.durationBeats) * spb
+        if (start >= cursor.scheduledUntilBeat || stopTime <= now) continue
+        this.scheduleVoice({
+          key: 'arp-switch', trackId: track.id, instrumentId: track.instrumentId, synth: track.synth,
+          pitch: note.pitch, velocity: note.velocity, gain: track.gain, pan: track.pan,
+          time: Math.max(now, cursor.origin + start * spb), stopTime,
+        }, audio)
+      }
     }
   }
 
@@ -303,9 +423,11 @@ export class Engine {
     const now = audio.currentTime
     const state = this.store.getState()
     const { project } = state
+    if (this.heldArp && (this.heldArp.trackId !== state.selectedTrackId ||
+      !project.tracks.find(t => t.id === state.selectedTrackId)?.arp?.enabled)) this.stopHeldArp()
     for (const track of project.tracks) {
       if (this.mix !== undefined) {
-        this.mix.input(track.id, isTrackAudible(track, project.tracks) ? track.gain : 0, track.synth, track.pan, track.instrumentId)
+        this.mix.input(track.id, isPlayableTrack(track, project.tracks) ? track.gain : 0, track.synth, track.pan, track.instrumentId)
         if (track.id === state.selectedTrackId) {
           this.mix.input('preview', track.gain, track.synth, track.pan, track.instrumentId)
         }
@@ -324,7 +446,7 @@ export class Engine {
       for (const entry of this.previews.values()) {
         if (entry.trackId === track.id) {
           try {
-            entry.voice.updatePatch?.(patch, now)
+            entry.voice?.updatePatch?.(patch, now)
           } catch {
             /* Ignore stale preview voices while updating patches. */
           }
@@ -340,6 +462,7 @@ export class Engine {
       this.audio = undefined
       this.mix = undefined
       this.voices = []
+      this.stopHeldArp()
       this.previews.clear()
       this.cursor = undefined
     }
@@ -378,18 +501,19 @@ export class Engine {
     this.voices = []
     for (const entry of this.previews.values()) {
       try {
-        entry.voice.stop(when)
+        entry.voice?.stop(when)
       } catch {
         /* Ignore already-stopped preview voices. */
       }
     }
+    this.stopHeldArp()
     this.previews.clear()
   }
 
   private report(id: string): void {
     if (this.reported.has(id)) return
     this.reported.add(id)
-    this.store.setError(t('err.unknownInstrument', { id }))
+    this.store.setError('playback_failed:' + id)
   }
 }
 

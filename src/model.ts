@@ -45,6 +45,20 @@ export function isQuantized(value: number): boolean {
 
 export const KIT_PATTERN = /^[A-Za-z0-9_-]{1,32}$/
 
+export const BUILTIN_IDS = ['lead', 'bass', 'pad', 'keys', 'drums', 'acid', 'pluck', 'chip', 'bell'] as const
+export type BuiltinId = (typeof BUILTIN_IDS)[number]
+export const MELODIC_IDS = BUILTIN_IDS.filter(id => id !== 'drums')
+
+export function isBuiltinId(id: string): id is BuiltinId {
+  return BUILTIN_IDS.some(value => value === id)
+}
+
+/** Earlier composition prompts advertised arp for a written-out pluck pattern. */
+export function canonicalInstrumentId(id: string): string {
+  const trimmed = id.trim()
+  return trimmed === 'arp' ? 'pluck' : trimmed
+}
+
 export const SYNTH_WAVEFORMS = ['sawtooth', 'square', 'triangle', 'sine'] as const
 export type SynthWaveform = (typeof SYNTH_WAVEFORMS)[number]
 
@@ -81,6 +95,36 @@ export interface Note {
   velocity: number
 }
 
+export const ARP_DIRECTIONS = ['up', 'down', 'upDown', 'random'] as const
+export const ARP_RATES = [4, 8, 16, 32] as const
+export const ARP_OCTAVES = [1, 2, 3, 4] as const
+
+export interface Arpeggiator {
+  enabled: boolean
+  direction: (typeof ARP_DIRECTIONS)[number]
+  /** Subdivisions per whole note. */
+  rate: (typeof ARP_RATES)[number]
+  octaves: (typeof ARP_OCTAVES)[number]
+  /** Fraction of each step held, in percent. */
+  gate: number
+}
+
+export const DEFAULT_ARP: Readonly<Arpeggiator> = {
+  enabled: false, direction: 'up', rate: 16, octaves: 1, gate: 65,
+}
+
+function readArp(value: unknown): Arpeggiator | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const raw = value as Partial<Arpeggiator>
+  return {
+    enabled: raw.enabled === true,
+    direction: ARP_DIRECTIONS.find(id => id === raw.direction) ?? DEFAULT_ARP.direction,
+    rate: ARP_RATES.find(rate => rate === raw.rate) ?? DEFAULT_ARP.rate,
+    octaves: ARP_OCTAVES.find(count => count === raw.octaves) ?? DEFAULT_ARP.octaves,
+    gate: Number.isFinite(raw.gate) ? Math.round(clamp(raw.gate!, 5, 100)) : DEFAULT_ARP.gate,
+  }
+}
+
 export interface Track {
   id: string
   name: string
@@ -92,15 +136,16 @@ export interface Track {
   /** Stereo pan, -1 (left) .. 1 (right). Absent means centered (0). */
   pan?: number | undefined
   synth?: SynthPatch | undefined
+  arp?: Arpeggiator | undefined
   /** Drum tracks only: which drum kit plays the track. Absent means the default kit. */
   kit?: string | undefined
   notes: Note[]
 }
 
 /** True when a track should produce audio given the project's mute/solo states. */
-export function isTrackAudible(track: Track, tracks: readonly Track[]): boolean {
-  if (track.gain <= 0) return false
-  const anySolo = tracks.some((t) => t.solo === true)
+export function isTrackAudible(track: Track, tracks: readonly Track[], available?: (id: string) => boolean): boolean {
+  if (track.gain <= 0 || (available && !available(track.instrumentId))) return false
+  const anySolo = tracks.some((t) => t.solo === true && (!available || available(t.instrumentId)))
   if (anySolo) return track.solo === true
   return !track.mute
 }
@@ -252,12 +297,15 @@ export function sanitizeProject(project: Project): Project {
     const baseTrack: Track = {
       id,
       name: (track.name.trim() || `音轨 ${idx + 1}`).slice(0, 64),
-      instrumentId: (track.instrumentId.trim() || 'lead').slice(0, 64),
+      instrumentId: (canonicalInstrumentId(track.instrumentId) || 'lead').slice(0, 64),
       mute: Boolean(track.mute),
       ...(track.solo === true ? { solo: true } : {}),
       gain: Number(clamp(track.gain, 0, 1).toFixed(3)),
       ...(Math.abs(pan) >= 0.01 ? { pan } : {}),
       notes: sanitizedNotes,
+    }
+    if (track.arp !== undefined && baseTrack.instrumentId !== 'drums') {
+      baseTrack.arp = readArp(track.arp)
     }
     if (track.synth !== undefined && baseTrack.instrumentId !== 'drums') {
       baseTrack.synth = sanitizeSynthPatch(track.synth)
@@ -330,6 +378,7 @@ export function coerceProject(value: unknown): Project | null {
       id: text(entry.id, ''),
       name: text(entry.name, ''),
       instrumentId: text(entry.instrumentId, 'lead'),
+      arp: readArp(entry.arp),
       mute: entry.mute === true,
       ...(entry.solo === true ? { solo: true } : {}),
       gain: num(entry.gain, 0.8),

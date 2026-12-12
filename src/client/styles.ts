@@ -250,6 +250,8 @@ const CSS = `
   border: 1px solid color-mix(in srgb, var(--s-danger) 40%, transparent);
   background: color-mix(in srgb, var(--s-danger) 8%, transparent);
 }
+.dsyn-missing { flex-wrap: wrap; gap: 6px 12px; }
+.dsyn-missing span { overflow-wrap: anywhere; max-height: 5.6em; overflow-y: auto; }
 .dsyn-tip {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   margin: 8px 12px 0; padding: 7px 10px; border-radius: 8px; font-size: 12px; color: var(--s-fg);
@@ -421,6 +423,27 @@ const CSS = `
 .dsyn-panel { padding: 4px 12px 12px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 .dsyn-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dsyn-spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.dsyn-arp-switch { margin-left: auto; cursor: pointer; white-space: nowrap; }
+.dsyn-arp { display: grid; flex: none; gap: 8px; min-width: 0; }
+.dsyn-arp-controls { display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
+.dsyn-arp-controls .dsyn-label { white-space: nowrap; }
+.dsyn-arp-controls .dsyn-seg button { padding: 0 8px; font-variant-numeric: tabular-nums; }
+.dsyn-arp-gate { flex: 1 1 152px; }
+.dsyn-arp-gate input { flex: 1; }
+.dsyn-arp-gate output { width: 4ch; font: 11px var(--s-mono); text-align: right; }
+.dsyn-arp-seq {
+  position: relative; height: 56px; border-radius: 6px; overflow: hidden; background-color: var(--s-hover);
+  background-image: linear-gradient(to right, var(--s-line) 1px, transparent 1px); background-size: 25% 100%;
+}
+.dsyn-arp-seq > div { position: absolute; min-width: 2px; height: 6px; background: var(--s-track); border-radius: 2px; }
+.dsyn-arp-seq span { position: absolute; bottom: 9px; color: var(--s-fg2); font: 10px var(--s-mono); }
+.dsyn-arp-seq .is-active { background: var(--s-fg); }
+.dsyn-arp-seq .is-active span { color: var(--s-fg); font-weight: bold; }
+.dsyn-arp-seq.is-dense span { display: none; }
+@container synth (max-width: 740px) {
+  .dsyn-arp-controls .dsyn-seg button { height: 29px; }
+  .dsyn-arp-seq span { display: none; }
+}
 .dsyn-macros { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 10px 20px; }
 .dsyn-advanced { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 24px; padding-top: 12px; border-top: 1px solid var(--s-line); }
 .dsyn-graph {

@@ -21,6 +21,12 @@ export function artworkSeed(project: Project): number {
       text(key)
       text(String(value))
     }
+    if (track.arp?.enabled) {
+      text(track.arp.direction)
+      mix(track.arp.rate)
+      mix(track.arp.octaves)
+      mix(track.arp.gate)
+    }
     mix(track.notes.length)
     for (const n of track.notes) {
       mix(n.startBeat * 4)

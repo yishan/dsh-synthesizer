@@ -216,7 +216,7 @@ export function generateSeededGroove(bpm: number, seed: string): SeededGrooveSpe
   const scaleId = pick(rng, ['minor', 'dorian', 'pentatonic', 'major', 'mixolydian'] as const)
   const intervals = SCALE_INTERVALS[scaleId] ?? SCALE_INTERVALS.minor!
   const prog = pick(rng, PROGRESSIONS).degrees
-  const kit = pick(rng, ['classic', '808', 'lofi', 'chip'] as const)
+  const kit = pick(rng, ['classic', '808', 'lofi', 'chip', '12bit'] as const)
   const drumStyle = pick(rng, ['fourOnFloor', 'breakbeat', 'halftime', 'syncopated'] as const)
   const bassStyle = pick(rng, ['octave', 'syncopated', 'walking'] as const)
   const leadStyle = pick(rng, ['immediate', 'pickup2', 'callResponse', 'arp'] as const)

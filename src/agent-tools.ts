@@ -188,7 +188,7 @@ function normalizeTrack(raw: unknown, index: number, bars: number): Track {
   const pan = typeof rec.pan === 'number' && Number.isFinite(rec.pan) && Math.abs(rec.pan) >= 0.01
     ? clamp(Math.round(rec.pan * 100) / 100, -1, 1)
     : undefined
-  const kit = typeof rec.kit === 'string' && ['classic', '808', 'lofi', 'chip'].includes(rec.kit.trim())
+  const kit = typeof rec.kit === 'string' && ['classic', '808', 'lofi', 'chip', '12bit'].includes(rec.kit.trim())
     ? rec.kit.trim()
     : undefined
   const arp = instrumentId !== 'drums' && rec.arp !== undefined
@@ -352,7 +352,7 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
               arp: arpParameter,
               gain: { type: 'number' },
               pan: { type: 'number', description: 'Stereo pan from -1 (left) to 1 (right).' },
-              kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip'], description: 'Drum kit sound (for drums tracks).' },
+              kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip', '12bit'], description: 'Drum kit sound (for drums tracks).' },
               synth: {
                 type: 'object',
                 description: 'Optional subtractive synth patch (waveform, detune 0..50, subMix 0..1, cutoff 80..12000, resonance 0.1..20, envMod 0..1, attack/decay/sustain/release, delayMix 0..1, reverbMix 0..1, drive 0..1, lfoTarget pitch|filter|amp, lfoRate, lfoDepth).',
@@ -418,7 +418,7 @@ export function registerAgentTools(toolsCtx: Context, projects: ProjectStore, tr
         arp: arpParameter,
         gain: { type: 'number', description: 'Track volume 0..1.' },
         pan: { type: 'number', description: 'Stereo pan -1..1.' },
-        kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip'], description: 'Optional drum kit (for drums track).' },
+        kit: { type: 'string', enum: ['classic', '808', 'lofi', 'chip', '12bit'], description: 'Optional drum kit (for drums track).' },
         synth: {
           type: 'object',
           description: 'Optional subtractive synth patch overrides (waveform, detune, subMix, cutoff, resonance, envMod, ADSR, delayMix, reverbMix, drive, lfoTarget/Rate/Depth).',
@@ -535,11 +535,11 @@ export function registerPromptSection(promptCtx: Context): boolean {
     text: [
       '## dsh-synthesizer Music Composition & Sound Design',
       'When the user asks to create, compose, remix, or edit music/beats in dsh-synthesizer, use `synthesizer_save_project` (or `synthesizer_list_projects` / `synthesizer_get_project` / `synthesizer_update_track`).',
-      '- Instruments: ' + BUILTIN_IDS.map(id => '`' + id + '`').join(', ') + '. Drum kits: `classic` | `808` | `lofi` | `chip`.',
+      '- Instruments: ' + BUILTIN_IDS.map(id => '`' + id + '`').join(', ') + '. Drum kits: `classic` | `808` | `lofi` | `chip` | `12bit`.',
       '- For arpeggios choose a melodic instrument such as `pluck`, enter sustained chords and set track.arp to {"enabled":true,"direction":"upDown","rate":16,"octaves":2,"gate":65}. Leave it off for written-out patterns.',
       `- Drum MIDI pitches: ${DRUM_KICK}=Kick, ${DRUM_RIM}=Rim, ${DRUM_SNARE}=Snare, ${DRUM_CLAP}=Clap, ${DRUM_HAT}=ClosedHat, ${DRUM_TOM_LOW}=LowTom, ${DRUM_OPEN_HAT}=OpenHat, ${DRUM_CYMBAL}=Crash.`,
       `- Grid & range: 4 beats/bar, \`startBeat\` and \`durationBeats\` in 0.25-beat (16th-note) steps, \`pitch\` ${PITCH_MIN}..${PITCH_MAX}, \`velocity\` 1..127, \`pan\` -1..1.`,
-      '- Subtractive Synth Patch (`track.synth`): `waveform` (`sawtooth`/`square`/`triangle`/`sine`), `detune` (0..50 cents unison spread), `subMix` (0..1 octave-below sub osc), `cutoff` (80..12000 Hz lowpass) + `resonance` (Q 0.1..20) + `envMod` (0..1 filter envelope sweep), ADSR (`attack`/`decay`/`sustain`/`release`), `drive` (0..1 saturation), `delayMix` / `reverbMix` (0..1), and `lfoTarget` (`pitch`/`filter`/`amp`) + `lfoRate` + `lfoDepth`.',
+      '- Subtractive Synth Patch (`track.synth`): `waveform` (`sawtooth`/`square`/`triangle`/`sine`/`organ`/`glass`/`reed`/`brass`), `detune` (0..50 cents unison spread), `subMix` (0..1 octave-below sub osc), `cutoff` (80..12000 Hz lowpass) + `resonance` (Q 0.1..20) + `envMod` (0..1 filter envelope sweep), ADSR (`attack`/`decay`/`sustain`/`release`), `drive` (0..1 saturation), `delayMix` / `reverbMix` (0..1), and `lfoTarget` (`pitch`/`filter`/`amp`) + `lfoRate` + `lfoDepth`.',
       '- Genre conventions: Synthwave (105-122 BPM, driving 8th octave sawtooth bass, lush detuned pads, `classic` kit); Acid 303 (125-135 BPM, four-on-the-floor `808` drums, high-resonance `acid` bass with filter LFO/velocity accents); Lo-Fi (75-92 BPM, `swing` 0.25-0.38, `lofi` kit, warm triangle bass, Rhodes chords with slow subtle pitch LFO wow/flutter); Chiptune (130-150 BPM, `chip` kit, square/triangle waves + rapid 16th triad arps); Ambient (65-85 BPM, sparse/soft percussion, long attack/release reverb pads with slow filter LFO); Trap/Future Bass (130-145 BPM half-time snare on beat 2, `808` kit, fast hat rolls, sub bass + supersaw LFO-pumped chords).',
       '- Musicality: give drums/bass/chords/melody distinct rhythmic roles, vary note velocities for groove, spread melodic layers in stereo `pan`, and keep notes inside the chosen `scaleRoot` + `scaleId`. Vary arrangement forms across compositions (e.g. immediate bar-1 hook, 2-bar pickup, call-and-response, mid-loop lift at bar 5, or ABA breakdown) instead of defaulting to introducing the lead at bar 8; follow any `[Seed Blueprint]` provided in the prompt unless the user overrides it.',
       '- Direct execution: when asked to compose or triggered via `/synth`, call `synthesizer_save_project` directly without asking confirmation first, creating a full multi-track arrangement (drums, bass, keys/pad, lead/pluck) unless the user asks to edit an existing project via `synthesizer_list_projects` / `synthesizer_get_project`. After saving, the frontend synthesizer loads the project automatically.',

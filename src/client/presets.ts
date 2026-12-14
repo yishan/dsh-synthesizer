@@ -136,6 +136,19 @@ const EXTRA_SYNTH_PRESETS: readonly SynthPresetItem[] = [
   { id: 'keys-dub', instrumentId: 'keys', label: '地下 Dub', description: '暗沉高共振短促方波，配合大延迟适合 Dub Techno 和弦刺音',
     patch: { ...patch('square', 5, 0.86, 520, 8.4, 0.78, 0.006, 0.17, 0.14, 0.22, 0.58, 0.54),
       reverbMix: 0.42 } },
+  // PeriodicWave harmonic wavetables
+  { id: 'keys-drawbar', instrumentId: 'keys', label: '拉杆风琴', description: '泛音波表叠加失谐与柔滑滤波，温暖的复古风琴音色',
+    patch: { ...patch('organ', 6, 0.35, 3600, 1.2, 0.12, 0.006, 0.1, 0.95, 0.12, 0.14, 0.22),
+      reverbMix: 0.24 } },
+  { id: 'bell-ppg', instrumentId: 'bell', label: 'PPG 玻璃波表', description: '晶莹剔透的奇次泛音波表，带星空延迟与混响尾音',
+    patch: { ...patch('glass', 12, 0, 7600, 2.2, 0.42, 0.003, 0.78, 0.12, 1.05, 0.44, 0.04),
+      reverbMix: 0.45 } },
+  { id: 'lead-brass', instrumentId: 'lead', label: '模拟铜管', description: '厚实谐波铜管波表配合滤波包络起音，适合复古合成器主音',
+    patch: { ...patch('brass', 10, 0.22, 2200, 2.6, 0.65, 0.035, 0.28, 0.72, 0.22, 0.22, 0.2),
+      reverbMix: 0.26 } },
+  { id: 'keys-reed', instrumentId: 'keys', label: '簧片电钢', description: '带鼻音共振峰的簧片波表，短促有颗粒感，适合放克切分',
+    patch: { ...patch('reed', 4, 0.1, 2900, 3.4, 0.55, 0.003, 0.24, 0.22, 0.14, 0.16, 0.24),
+      reverbMix: 0.16 } },
 ]
 
 /** The patch of a preset by id. */
@@ -1750,7 +1763,7 @@ export function generateRandomGrooveProject(id = createProjectId()): Project {
   const prog = progressions[Math.floor(Math.random() * progressions.length)] ?? [0, 5, 2, 6]
   const drumPatterns: DrumPatternId[] = ['synthwave', 'fourOnFloor', 'lofi', 'breakbeat', 'disco']
   const drumPattern = drumPatterns[Math.floor(Math.random() * drumPatterns.length)] ?? 'synthwave'
-  const kitChoices = ['classic', '808', 'lofi', 'chip'] as const
+  const kitChoices = ['classic', '808', 'lofi', 'chip', '12bit'] as const
   const kit = kitChoices[Math.floor(Math.random() * kitChoices.length)] ?? 'classic'
   const bpmPool = [84, 96, 108, 118, 124, 132, 138]
   const bpm = bpmPool[Math.floor(Math.random() * bpmPool.length)] ?? 120

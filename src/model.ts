@@ -59,7 +59,16 @@ export function canonicalInstrumentId(id: string): string {
   return trimmed === 'arp' ? 'pluck' : trimmed
 }
 
-export const SYNTH_WAVEFORMS = ['sawtooth', 'square', 'triangle', 'sine'] as const
+export const SYNTH_WAVEFORMS = [
+  'sawtooth',
+  'square',
+  'triangle',
+  'sine',
+  'organ',
+  'glass',
+  'reed',
+  'brass',
+] as const
 export type SynthWaveform = (typeof SYNTH_WAVEFORMS)[number]
 
 export const LFO_TARGETS = ['pitch', 'filter', 'amp'] as const

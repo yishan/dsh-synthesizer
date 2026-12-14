@@ -200,7 +200,7 @@ describe('instruments', () => {
   })
 
   it('voices every drum piece in every kit, and falls back to the default kit', () => {
-    expect(DRUM_KITS.map((kit) => kit.id)).toEqual(['classic', '808', 'lofi', 'chip'])
+    expect(DRUM_KITS.map((kit) => kit.id)).toEqual(['classic', '808', 'lofi', 'chip', '12bit'])
     expect(getDrumKit('nope').id).toBe('classic')
     expect(getDrumKit(undefined).id).toBe('classic')
     for (const kit of DRUM_KITS) {
@@ -557,5 +557,74 @@ describe('instruments', () => {
     } finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('creates and caches PeriodicWave wavetables and voices the 12-bit vintage drum kit with bitcrush shaping', () => {
+    const periodicCalls: Array<{ real: Float32Array; imag: Float32Array }> = []
+    const appliedWaves: unknown[] = []
+    const shaperCurves: Array<Float32Array | null> = []
+    const createdBuffers: Float32Array[] = []
+
+    const fakeCtx = {
+      currentTime: 0,
+      sampleRate: 44100,
+      createPeriodicWave(real: Float32Array, imag: Float32Array) {
+        const token = { real, imag }
+        periodicCalls.push(token)
+        return token
+      },
+      createOscillator: () => ({
+        type: 'sine' as OscillatorType,
+        frequency: param(),
+        detune: param(),
+        setPeriodicWave(wave: unknown) { appliedWaves.push(wave) },
+        connect() {},
+        start() {},
+        stop() {},
+      }),
+      createGain: () => ({ gain: param(), connect() {} }),
+      createBiquadFilter: () => ({ type: 'lowpass', frequency: param(), Q: param(), connect() {} }),
+      createWaveShaper: () => {
+        const node = {
+          _curve: null as Float32Array | null,
+          get curve() { return this._curve },
+          set curve(c: Float32Array | null) { this._curve = c; shaperCurves.push(c) },
+          connect() {},
+        }
+        return node
+      },
+      createBuffer: (_ch: number, len: number) => {
+        const data = new Float32Array(len)
+        createdBuffers.push(data)
+        return { length: len, sampleRate: 44100, getChannelData: () => data }
+      },
+      createBufferSource: () => ({ buffer: null, connect() {}, start() {}, stop() {} }),
+    } as unknown as AudioContext
+
+    const out = {} as AudioNode
+    const lead = getInstrument('lead')
+    for (const wf of ['organ', 'glass', 'reed', 'brass'] as const) {
+      const patch = { ...DEFAULT_SYNTH_PATCHES.lead!, detune: 0, waveform: wf }
+      expect(synthPatchSchema.safeParse(patch).success).toBe(true)
+      lead.noteOn(fakeCtx, out, 0, 60, 100, patch)
+    }
+    // Calling organ a second time reuses the cached PeriodicWave on the same AudioContext
+    lead.noteOn(fakeCtx, out, 0.25, 64, 100, { ...DEFAULT_SYNTH_PATCHES.lead!, detune: 0, waveform: 'organ' })
+    expect(periodicCalls).toHaveLength(4)
+    expect(appliedWaves).toHaveLength(5)
+    expect(appliedWaves[4]).toBe(appliedWaves[0])
+
+    // 12-bit drum kit exists, voices all 8 pieces, and applies a zero-DC bitcrush curve on kick
+    expect(DRUM_KITS.some((k) => k.id === '12bit')).toBe(true)
+    const drums = getInstrument('drums')
+    for (const pitch of DRUM_PITCHES) {
+      drums.noteOn(fakeCtx, out, 0, pitch, 105, undefined, '12bit')
+    }
+    expect(shaperCurves.length).toBeGreaterThanOrEqual(2)
+    const bitcrush = shaperCurves[0]!
+    expect(bitcrush.length % 2).toBe(1)
+    expect(bitcrush[(bitcrush.length - 1) / 2]).toBe(0)
+    // Quantized noise buffer holds pairs of samples (sample-and-hold downsampling)
+    expect(createdBuffers.some((buf) => buf.length > 4 && buf[0] === buf[1] && buf[2] === buf[3])).toBe(true)
   })
 })

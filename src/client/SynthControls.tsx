@@ -26,6 +26,10 @@ const WAVEFORMS: ReadonlyArray<{ id: SynthWaveform; labelKey: MessageKey }> = [
   { id: 'square', labelKey: 'synth.wave.square' },
   { id: 'triangle', labelKey: 'synth.wave.triangle' },
   { id: 'sine', labelKey: 'synth.wave.sine' },
+  { id: 'organ', labelKey: 'synth.wave.organ' },
+  { id: 'glass', labelKey: 'synth.wave.glass' },
+  { id: 'reed', labelKey: 'synth.wave.reed' },
+  { id: 'brass', labelKey: 'synth.wave.brass' },
 ]
 
 const DRUM_KEY_HINTS: Record<number, string> = {
@@ -450,6 +454,14 @@ function Oscilloscope({
             raw = (2 / Math.PI) * Math.asin(Math.sin(phase))
           } else if (patch.waveform === 'square') {
             raw = Math.tanh(Math.sin(phase) * (2 + cutoffNorm * 10))
+          } else if (patch.waveform === 'organ') {
+            raw = (Math.sin(phase) + 0.72 * Math.sin(2 * phase) + 0.48 * Math.sin(3 * phase) + 0.55 * Math.sin(4 * phase) * cutoffNorm) * 0.42
+          } else if (patch.waveform === 'glass') {
+            raw = (Math.sin(phase) + 0.62 * Math.sin(3 * phase) * cutoffNorm + 0.44 * Math.sin(5 * phase) * cutoffNorm) * 0.52
+          } else if (patch.waveform === 'reed') {
+            raw = (0.85 * Math.sin(phase) + 0.92 * Math.sin(3 * phase) * cutoffNorm + 0.68 * Math.sin(5 * phase) * cutoffNorm) * 0.46
+          } else if (patch.waveform === 'brass') {
+            raw = (0.9 * Math.sin(phase) + 0.82 * Math.sin(2 * phase) * cutoffNorm + 0.68 * Math.sin(3 * phase) * cutoffNorm + 0.54 * Math.sin(4 * phase) * cutoffNorm) * 0.38
           } else {
             raw = (Math.sin(phase) - 0.5 * cutoffNorm * Math.sin(2 * phase) + 0.25 * cutoffNorm * Math.sin(3 * phase)) * 0.75
           }

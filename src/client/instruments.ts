@@ -17,6 +17,7 @@ import {
   DRUM_TOM_LOW,
   type LfoTarget,
   type SynthPatch,
+  type SynthWaveform,
   type Track,
 } from '../model.ts'
 import { resolveSynthPatch } from '../shared/synth-patch.ts'
@@ -113,6 +114,7 @@ const KIT_LABEL_KEYS: Record<string, { label: MessageKey; desc: MessageKey }> = 
   '808': { label: 'kit.808', desc: 'kit.808Desc' },
   lofi: { label: 'kit.lofi', desc: 'kit.lofiDesc' },
   chip: { label: 'kit.chip', desc: 'kit.chipDesc' },
+  '12bit': { label: 'kit.12bit', desc: 'kit.12bitDesc' },
 }
 
 export function instrumentLabel(id: string): string {
@@ -154,8 +156,12 @@ export const DRUM_LABELS: Record<number, { name: string; short: string; piece: D
 const registry = new Map<string, Instrument>()
 const noiseBuffers = new WeakMap<AudioContext, AudioBuffer>()
 const metallicBuffers = new WeakMap<AudioContext, AudioBuffer>()
+const crunchNoiseBuffers = new WeakMap<AudioContext, AudioBuffer>()
+const crunchMetallicBuffers = new WeakMap<AudioContext, AudioBuffer>()
+const periodicWaves = new WeakMap<AudioContext, Map<string, PeriodicWave>>()
 const activeOpenHats = new WeakMap<AudioContext, { gain: GainNode; startAt: number; stopAt: number }>()
 const driveCurves = new Map<number, Float32Array<ArrayBuffer>>()
+let bitcrushCurveCache: Float32Array<ArrayBuffer> | undefined
 
 export function registerInstrument(instrument: Instrument): void {
   registry.set(instrument.id, instrument)
@@ -245,8 +251,71 @@ function getDriveCurve(amount: number): Float32Array<ArrayBuffer> {
   return curve
 }
 
+function getBitcrushCurve(): Float32Array<ArrayBuffer> {
+  if (bitcrushCurveCache !== undefined) return bitcrushCurveCache
+  // Odd length with exact zero at center so idle shapers emit zero DC offset.
+  const samples = 257
+  const levels = 32
+  const curve = new Float32Array(new ArrayBuffer(samples * 4))
+  for (let i = 0; i < samples; i += 1) {
+    const x = (i * 2) / (samples - 1) - 1
+    const driven = Math.tanh(x * 1.35)
+    curve[i] = Math.round(driven * levels) / levels
+  }
+  curve[(samples - 1) / 2] = 0
+  bitcrushCurveCache = curve
+  return curve
+}
+
+type CustomWaveform = Exclude<SynthWaveform, 'sawtooth' | 'square' | 'triangle' | 'sine'>
+
+/** Fourier sine-partial amplitudes (index 0 = DC) for PeriodicWave wavetables. */
+const PERIODIC_WAVE_HARMONICS: Record<CustomWaveform, readonly number[]> = {
+  organ: [0, 1.0, 0.72, 0.48, 0.55, 0.08, 0.34, 0.05, 0.24, 0, 0.12, 0, 0.08],
+  glass: [0, 1.0, 0.12, 0.62, 0.08, 0.44, 0.04, 0.32, 0.02, 0.22, 0.02, 0.16, 0, 0.1],
+  reed: [0, 0.85, 0.28, 0.92, 0.18, 0.68, 0.14, 0.42, 0.1, 0.25, 0.06, 0.14],
+  brass: [0, 0.9, 0.82, 0.68, 0.54, 0.42, 0.3, 0.2, 0.13, 0.08, 0.05],
+}
+
+const FALLBACK_OSC_TYPE: Record<CustomWaveform, OscillatorType> = {
+  organ: 'triangle',
+  glass: 'sine',
+  reed: 'square',
+  brass: 'sawtooth',
+}
+
+function getPeriodicWave(ctx: AudioContext, waveform: CustomWaveform): PeriodicWave | null {
+  if (typeof ctx.createPeriodicWave !== 'function') return null
+  let byWave = periodicWaves.get(ctx)
+  if (byWave === undefined) {
+    byWave = new Map()
+    periodicWaves.set(ctx, byWave)
+  }
+  const cached = byWave.get(waveform)
+  if (cached !== undefined) return cached
+  const imagValues = PERIODIC_WAVE_HARMONICS[waveform]
+  const real = new Float32Array(imagValues.length)
+  const imag = new Float32Array(imagValues)
+  const wave = ctx.createPeriodicWave(real, imag)
+  byWave.set(waveform, wave)
+  return wave
+}
+
+function applyOscillatorWaveform(ctx: AudioContext, oscillator: OscillatorNode, waveform: SynthWaveform): void {
+  if (waveform === 'sawtooth' || waveform === 'square' || waveform === 'triangle' || waveform === 'sine') {
+    oscillator.type = waveform
+    return
+  }
+  const periodic = getPeriodicWave(ctx, waveform)
+  if (periodic !== null && typeof oscillator.setPeriodicWave === 'function') {
+    oscillator.setPeriodicWave(periodic)
+  } else {
+    oscillator.type = FALLBACK_OSC_TYPE[waveform]
+  }
+}
+
 interface ToneOptions {
-  type: OscillatorType
+  type: SynthWaveform
   detuneCents?: readonly number[]
   subMix?: number
   attack: number
@@ -329,7 +398,7 @@ function tone(
   const glideEndTime = time + 0.045
   const unisonOscs = (options.detuneCents ?? [0]).map((cents) => {
     const oscillator = ctx.createOscillator()
-    oscillator.type = options.type
+    applyOscillatorWaveform(ctx, oscillator, options.type)
     oscillator.frequency.setValueAtTime(glideStartFreq * 2 ** (cents / 1200), time)
     if (hasGlide) {
       oscillator.frequency.exponentialRampToValueAtTime?.(baseFreq * 2 ** (cents / 1200), glideEndTime)
@@ -452,7 +521,7 @@ function tone(
       for (let i = 0; i < unisonOscs.length; i += 1) {
         const osc = unisonOscs[i]!
         const cents = centsList[i] ?? 0
-        osc.type = patch.waveform
+        applyOscillatorWaveform(ctx, osc, patch.waveform)
         osc.frequency.setValueAtTime(baseFreq * 2 ** (cents / 1200), at)
       }
       if (subGain !== undefined) {
@@ -534,6 +603,37 @@ function metallicBuffer(ctx: AudioContext): AudioBuffer {
   return buffer
 }
 
+function quantizeBuffer(source: AudioBuffer, ctx: AudioContext, holdSamples: number, levels: number): AudioBuffer {
+  const length = source.length
+  const out = ctx.createBuffer(1, length, source.sampleRate || 44100)
+  const src = source.getChannelData(0)
+  const dst = out.getChannelData(0)
+  let held = 0
+  for (let i = 0; i < length; i += 1) {
+    if (i % holdSamples === 0) {
+      held = Math.round((src[i] ?? 0) * levels) / levels
+    }
+    dst[i] = held
+  }
+  return out
+}
+
+function crunchNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  const cached = crunchNoiseBuffers.get(ctx)
+  if (cached !== undefined) return cached
+  const buffer = quantizeBuffer(noiseBuffer(ctx), ctx, 2, 48)
+  crunchNoiseBuffers.set(ctx, buffer)
+  return buffer
+}
+
+function crunchMetallicBuffer(ctx: AudioContext): AudioBuffer {
+  const cached = crunchMetallicBuffers.get(ctx)
+  if (cached !== undefined) return cached
+  const buffer = quantizeBuffer(metallicBuffer(ctx), ctx, 2, 48)
+  crunchMetallicBuffers.set(ctx, buffer)
+  return buffer
+}
+
 function noiseHit(
   ctx: AudioContext,
   out: AudioNode,
@@ -543,9 +643,12 @@ function noiseHit(
   highpass: number | null,
   onGain?: (gain: GainNode) => void,
   metallic = false,
+  crunch = false,
 ): ScheduledNote {
   const source = ctx.createBufferSource()
-  source.buffer = metallic ? metallicBuffer(ctx) : noiseBuffer(ctx)
+  source.buffer = crunch
+    ? (metallic ? crunchMetallicBuffer(ctx) : crunchNoiseBuffer(ctx))
+    : (metallic ? metallicBuffer(ctx) : noiseBuffer(ctx))
   const gain = ctx.createGain()
   const peak = amplitude(velocity)
   gain.gain.setValueAtTime(peak, time)
@@ -597,7 +700,7 @@ export interface DrumKit {
   description: string
   kick: SweepVoice
   tom: SweepVoice
-  snare: { type: OscillatorType; pitch: number; toneDecay: number; noiseDecay: number; highpass: number }
+  snare: { type: SynthWaveform; pitch: number; toneDecay: number; noiseDecay: number; highpass: number }
   clap: { decay: number; highpass: number }
   rim: { pitch: number; decay: number; filterHz: number }
   hat: NoiseVoice
@@ -660,13 +763,26 @@ export const DRUM_KITS: readonly DrumKit[] = [
     openHat: { decay: 0.09, highpass: 9000, level: 0.6 },
     cymbal: { decay: 0.16, highpass: 7000, level: 0.6 },
   },
+  {
+    id: '12bit',
+    label: '12-Bit 复古',
+    description: '模拟老式 EPROM 鼓机的低采样颗粒与 12-bit 阶梯冲击力',
+    kick: { type: 'sine', from: 148, to: 44, sweep: 0.1, decay: 0.26, level: 1.55 },
+    tom: { type: 'triangle', from: 135, to: 74, sweep: 0.15, decay: 0.22, level: 1.25 },
+    snare: { type: 'triangle', pitch: 53, toneDecay: 0.09, noiseDecay: 0.18, highpass: 1650 },
+    clap: { decay: 0.2, highpass: 1500 },
+    rim: { pitch: 79, decay: 0.032, filterHz: 2900 },
+    hat: { decay: 0.045, highpass: 5400, level: 0.76 },
+    openHat: { decay: 0.24, highpass: 4800, level: 0.82 },
+    cymbal: { decay: 0.42, highpass: 3800, level: 0.84 },
+  },
 ]
 
 export function getDrumKit(id?: string): DrumKit {
   return DRUM_KITS.find((kit) => kit.id === id) ?? DRUM_KITS[0]!
 }
 
-function sweepHit(ctx: AudioContext, out: AudioNode, time: number, velocity: number, voice: SweepVoice): ScheduledNote {
+function sweepHit(ctx: AudioContext, out: AudioNode, time: number, velocity: number, voice: SweepVoice, crunch = false): ScheduledNote {
   const oscillator = ctx.createOscillator()
   oscillator.type = voice.type
   oscillator.frequency.setValueAtTime(voice.from, time)
@@ -674,9 +790,17 @@ function sweepHit(ctx: AudioContext, out: AudioNode, time: number, velocity: num
   const gain = ctx.createGain()
   gain.gain.setValueAtTime(amplitude(velocity) * voice.level, time)
   gain.gain.exponentialRampToValueAtTime(0.001, time + voice.decay)
-  oscillator.connect(gain)
-  gain.connect(out)
-  disconnectOnEnded(oscillator, [gain])
+  let tail: AudioNode = gain
+  if (crunch && typeof ctx.createWaveShaper === 'function') {
+    const shaper = ctx.createWaveShaper()
+    shaper.curve = getBitcrushCurve()
+    oscillator.connect(shaper)
+    shaper.connect(gain)
+  } else {
+    oscillator.connect(gain)
+  }
+  tail.connect(out)
+  disconnectOnEnded(oscillator, [tail])
   oscillator.start(time)
   oscillator.stop(time + voice.decay + 0.02)
   return RING_OUT
@@ -699,11 +823,12 @@ function playDrum(
   velocity: number,
   kit: DrumKit,
 ): ScheduledNote {
+  const crunch = kit.id === '12bit'
   switch (piece) {
     case 'kick':
-      return sweepHit(ctx, out, time, velocity, kit.kick)
+      return sweepHit(ctx, out, time, velocity, kit.kick, crunch)
     case 'tom':
-      return sweepHit(ctx, out, time, velocity, kit.tom)
+      return sweepHit(ctx, out, time, velocity, kit.tom, crunch)
     case 'snare':
       tone(ctx, out, time, kit.snare.pitch, velocity, {
         type: kit.snare.type,
@@ -711,12 +836,13 @@ function playDrum(
         decay: kit.snare.toneDecay,
         sustain: 0,
         release: 0.04,
+        ...(crunch ? { drive: 0.35 } : {}),
       }).stop(time + kit.snare.toneDecay)
-      return noiseHit(ctx, out, time, velocity, kit.snare.noiseDecay, kit.snare.highpass)
+      return noiseHit(ctx, out, time, velocity, kit.snare.noiseDecay, kit.snare.highpass, undefined, false, crunch)
     case 'clap':
-      noiseHit(ctx, out, time, velocity * 0.85, 0.025, kit.clap.highpass + 200)
-      noiseHit(ctx, out, time + 0.012, velocity * 0.9, 0.03, kit.clap.highpass + 200)
-      return noiseHit(ctx, out, time + 0.024, velocity, kit.clap.decay, kit.clap.highpass)
+      noiseHit(ctx, out, time, velocity * 0.85, 0.025, kit.clap.highpass + 200, undefined, false, crunch)
+      noiseHit(ctx, out, time + 0.012, velocity * 0.9, 0.03, kit.clap.highpass + 200, undefined, false, crunch)
+      return noiseHit(ctx, out, time + 0.024, velocity, kit.clap.decay, kit.clap.highpass, undefined, false, crunch)
     case 'rim':
       tone(ctx, out, time, kit.rim.pitch, velocity * 1.1, {
         type: 'square',
@@ -726,16 +852,17 @@ function playDrum(
         release: 0.02,
         filterHz: kit.rim.filterHz,
         resonance: 6,
+        ...(crunch ? { drive: 0.3 } : {}),
       }).stop(time + kit.rim.decay)
       return RING_OUT
     case 'hat':
       chokeOpenHat(ctx, time)
-      return noiseHit(ctx, out, time, velocity * kit.hat.level, kit.hat.decay, kit.hat.highpass, undefined, kit.id !== 'chip')
+      return noiseHit(ctx, out, time, velocity * kit.hat.level, kit.hat.decay, kit.hat.highpass, undefined, kit.id !== 'chip', crunch)
     case 'openHat':
       chokeOpenHat(ctx, time)
       return noiseHit(ctx, out, time, velocity * kit.openHat.level, kit.openHat.decay, kit.openHat.highpass, (gain) => {
         activeOpenHats.set(ctx, { gain, startAt: time, stopAt: time + kit.openHat.decay })
-      }, kit.id !== 'chip')
+      }, kit.id !== 'chip', crunch)
     case 'cymbal':
       tone(ctx, out, time, 84, velocity * 0.5, {
         type: 'square',
@@ -746,7 +873,7 @@ function playDrum(
         release: 0.15,
         filterHz: Math.min(16000, kit.cymbal.highpass + 3300),
       }).stop(time + kit.cymbal.decay * 0.4)
-      return noiseHit(ctx, out, time, velocity * kit.cymbal.level, kit.cymbal.decay, kit.cymbal.highpass, undefined, kit.id !== 'chip')
+      return noiseHit(ctx, out, time, velocity * kit.cymbal.level, kit.cymbal.decay, kit.cymbal.highpass, undefined, kit.id !== 'chip', crunch)
     default: {
       const unexpected: never = piece
       throw new Error(`unexpected drum ${String(unexpected)}`)
